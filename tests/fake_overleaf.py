@@ -1,5 +1,6 @@
 """A small Overleaf over HTTP: what coleaf uses of the real one, with the failures worth testing."""
 
+import hashlib
 import io
 import json
 import re
@@ -11,6 +12,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 PROJECT = "0123456789abcdef01234567"
+
+
+def hash_of(key, content):
+    if key == "docs":
+        return {}
+    return {"hash": hashlib.sha1(b"blob %d\0" % len(content) + content).hexdigest()}
 
 
 class FakeOverleaf:
@@ -25,6 +32,9 @@ class FakeOverleaf:
         self.refuse = set()
         self.on_request = None  # called with (method, path) before each request
         self.log = []
+        self.no_history = False
+        self.lost = set()  # changes that the history does not count
+        self.history = []  # (snapshot of the files) per version
         fake = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -58,6 +68,14 @@ class FakeOverleaf:
                     return self.answer(302, Location="/login")
                 if url.path.startswith("/socket.io/1/"):
                     return self.socket(url)
+                if url.path.endswith("/updates"):
+                    if fake.no_history:
+                        return self.answer(404)
+                    return self.answer(200, {"updates": fake.updates()})
+                found = re.fullmatch(r"/Project/[0-9a-f]+/(doc|file)/(.+?)(/download)?", url.path)
+                if found and self.command == "GET":
+                    content = fake.files.get(found[2].removeprefix("id:"))
+                    return self.answer(404) if content is None else self.answer(200, content, "text/plain")
                 if url.path == "/project":
                     blob = json.dumps({"projects": fake.projects}).replace('"', "&quot;")
                     return self.answer(
@@ -129,6 +147,17 @@ class FakeOverleaf:
             return True
         return self.files.pop(entity_id.removeprefix("id:"), None) is not None
 
+    def updates(self):
+        """The history, newest first; changes made directly in `files` are noticed here, as a queue that is worked off."""
+        last = self.history[-1][1] if self.history else {}
+        paths = {p for p in {*last, *self.files} if last.get(p) != self.files.get(p)} - self.lost
+        if paths or not self.history:
+            self.history.append((paths, dict(self.files)))
+        return [
+            {"fromV": v, "toV": v + 1, "pathnames": sorted(p), "project_ops": [], "meta": {}}
+            for v, (p, _) in reversed(list(enumerate(self.history)))
+        ][:10]
+
     def zip(self):
         out = io.BytesIO()
         with zipfile.ZipFile(out, "w") as archive:
@@ -153,5 +182,5 @@ class FakeOverleaf:
         for path in self.files:
             parent, _, name = path.rpartition("/")
             key = "docs" if name.endswith((".tex", ".bib", ".txt")) else "fileRefs"
-            folder(parent)[key].append({"_id": "id:" + path, "name": name})
+            folder(parent)[key].append({"_id": "id:" + path, "name": name, **hash_of(key, self.files[path])})
         return root

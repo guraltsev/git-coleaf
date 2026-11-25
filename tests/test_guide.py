@@ -51,6 +51,8 @@ def test_start_and_daily(git, fake, tmp_path):
     git("merge", "overleaf/main")
     assert "coleaf:" not in git("fetch", "-q", "overleaf").stderr
     out = git("fetch", "overleaf").stderr
+    assert "nothing has changed on Overleaf" in out and "no download is needed" in out
+    out = git("-c", "coleaf.full=true", "fetch", "overleaf").stderr
     assert "downloading" in out and "3 files, " in out and "nothing has changed on Overleaf" in out
 
 
