@@ -20,12 +20,13 @@ against overleaf.com, and not on Windows or macOS.
 From the checkout:
 
 ```sh
-./git-coleaf install      # makes .venv, puts git-coleaf and git-remote-coleaf into ~/.local/bin; asks first
-git coleaf login          # a small window with Overleaf's login page
+./git-coleaf install      # puts git-coleaf and git-remote-coleaf into ~/.local/bin; asks first
+git coleaf login          # tells you how to copy Overleaf's cookie from your browser, and asks for it
 ```
 
-It uses [uv](https://docs.astral.sh/uv/) if there is one; otherwise your Python must be 3.11 to 3.14. `git-coleaf
-uninstall` removes both again.
+It needs Python 3.11 or later with `requests` and `beautifulsoup4`. If your Python has them (Fedora: `sudo dnf install
+python3-requests python3-beautifulsoup4`), it uses those; otherwise `install` puts them into `.venv` in the checkout, with
+[uv](https://docs.astral.sh/uv/) if there is one. `git-coleaf uninstall` removes everything again.
 
 ## The common workflow
 
@@ -129,7 +130,12 @@ pass in which somebody can still type into a file you send; that is then only in
 
 ## Logins
 
-`git coleaf login` stores the session cookie, not your password, in a file that only you can read: in
+You log in to Overleaf in your own browser, with whatever sign-in you use there, and paste the value of the cookie
+`overleaf_session2`; `git coleaf login` says where to find it. The value is not shown while you paste it, is checked with
+Overleaf, and does not get into the shell's history (do not put it into a command). It is the browser's session: logging
+out there ends it here too, so use a private window and close it without logging out.
+
+The cookie, not your password, is stored in a file that only you can read: in
 `~/.local/state/git-coleaf/` (Windows: `%LOCALAPPDATA%`, macOS: `~/Library/Application Support`). With `--local`, for a
 second account, it is in `.git/git-coleaf/` and used by that repository only. `git coleaf logout [--local]` removes it.
 
@@ -150,7 +156,7 @@ addresses. The last known state of a project is the commit `refs/coleaf/PROJECT-
 | `excludes.py` | files held back from a remote |
 | `project.py` | complete snapshots, careful uploads |
 | `client.py` | Overleaf's undocumented interface, and nothing else knows it |
-| `logins.py`, `account.py`, `window.py`, `keepalive.py` | logging in |
+| `logins.py`, `account.py`, `keepalive.py` | logging in |
 | `explain.py` | the guide, `status`, `doctor` |
 | `cli.py`, `boot.py` | `git coleaf`, and starting from the checkout |
 

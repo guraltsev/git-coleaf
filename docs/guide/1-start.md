@@ -1,6 +1,6 @@
 # start: from nothing to the first push
 
-    git coleaf login                          # once per computer: Overleaf's login page in a small window
+    git coleaf login                          # once per computer: says how to copy Overleaf's cookie
     git coleaf list                           # your projects
     git coleaf init "My paper" paper          # a folder "paper" with a git repository, connected to the project
     cd paper
