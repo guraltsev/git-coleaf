@@ -17,7 +17,7 @@ FILE_NAME = "login.json"
 
 
 def data_dir():
-    """Return the per-user directory of the global login, its browser profile and the list of logins."""
+    """Return the per-user directory of the global login and the list of logins."""
     if sys.platform == "win32":
         base = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
     elif sys.platform == "darwin":
@@ -51,11 +51,6 @@ def path_in_use():
     """Return the login to use: the repository's, or the global one."""
     repository = repository_path()
     return repository if repository is not None and repository.is_file() else global_path()
-
-
-def profile_dir(path):
-    """Return the browser profile of a login. Each login has its own: a profile is signed in to one account."""
-    return Path(path).parent / "browser-profile"
 
 
 def load(path):

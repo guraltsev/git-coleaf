@@ -1,7 +1,10 @@
 """From a saved login to a `Client`."""
 
+import re
+from urllib.parse import quote
+
 from coleaf import logins
-from coleaf.client import Client, NotLoggedIn
+from coleaf.client import COOKIE, Client, NotLoggedIn, OverleafError
 
 
 def open_client(path):
@@ -43,3 +46,27 @@ def is_valid(path):
     except NotLoggedIn:
         return False
     return True
+
+
+def read_pasted(text):
+    """Return the cookie in what somebody pasted: its value, `name=value`, or a whole Cookie line."""
+    text = text.strip().strip("\"'")
+    found = re.search(rf"(?:^|[\s;:]){COOKIE}\s*[=:\t ]\s*\"?([^;\s\"]+)", text)
+    value = found[1] if found else text
+    if value.startswith("s:"):  # shown decoded by the browser
+        value = quote(value, safe="!'()*-._~")
+    if not re.fullmatch(r"s%3A[\w.%~!'()*+/=-]{20,}", value, re.IGNORECASE):
+        raise OverleafError(f"That is not the value of the cookie {COOKIE}: it starts with s%3A and is one long word.")
+    return value
+
+
+def log_in(path, pasted):
+    """Check a pasted cookie with Overleaf and save it; return the number of projects it gives access to."""
+    client = Client(read_pasted(pasted))
+    try:
+        number = len(client.projects())
+    except NotLoggedIn as exc:
+        raise OverleafError("Overleaf does not accept that cookie. Log in in the browser and copy it again.") from exc
+    logins.save(path, *client.session)
+    logins.remember(path)
+    return number
