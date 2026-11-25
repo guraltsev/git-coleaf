@@ -223,7 +223,9 @@ def build_parser():
     parser = argparse.ArgumentParser(
         prog="git coleaf",
         description="An Overleaf project as a git remote. Use git itself to fetch, pull and push.",
-        epilog="git-coleaf install (from the checkout) puts the programs on PATH; git-coleaf uninstall removes them.",
+        epilog="git-coleaf install [--yes] [--ff] (from the checkout) puts the programs on PATH, and says when the "
+        "checkout's upstream has newer commits; --ff pulls them first (fast-forward only) and installs that version. "
+        "git-coleaf uninstall removes them.",
     )
     parser.add_argument("--version", action="version", version=f"git-coleaf {__version__}")
     sub = parser.add_subparsers(dest="command", metavar="COMMAND")
