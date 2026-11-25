@@ -1,0 +1,219 @@
+"""`git coleaf`: what git has no command for. Fetching and pushing are git's own commands."""
+
+import argparse
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+from coleaf import __version__, keepalive, logins, repo
+from coleaf.account import connect, is_valid
+from coleaf.client import NotLoggedIn, OverleafError
+
+DISCLAIMER = "Whether Overleaf's terms allow your use is your responsibility; see the disclaimer in the README."
+
+
+class Failure(Exception):
+    """A message for the user; `code` is the exit status."""
+
+    def __init__(self, message, code=1):
+        super().__init__(message)
+        self.code = code
+
+
+def resolve(given):
+    """Return the id of the project given by address, id or name."""
+    found = repo.project_id(given)
+    if found:
+        return found
+    same = [p["id"] for p in connect().projects() if p["name"] == given]
+    if not same:
+        raise Failure(f"There is no active project {given!r} (git coleaf list).")
+    if len(same) > 1:
+        raise Failure(f"Several projects are called {given!r}; give an id: {', '.join(same)}")
+    return same[0]
+
+
+def run_git(*args, cwd):
+    done = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, encoding="utf-8", check=False)
+    if done.returncode != 0:
+        raise Failure(f"git {args[0]}: {done.stderr.strip()}")
+    return done.stdout.strip()
+
+
+def command_init(args):
+    """Make a repository if there is none, and register the project as a remote."""
+    project = resolve(args.project)
+    folder = Path(args.folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    inside = (
+        subprocess.run(["git", "rev-parse", "--git-dir"], cwd=folder, capture_output=True, check=False).returncode == 0
+    )
+    if not inside:
+        run_git("init", "-q", "-b", "main", cwd=folder)
+        print(f"Made a repository in {folder.resolve()}.")
+    branch = run_git("symbolic-ref", "--short", "HEAD", cwd=folder)
+    name = args.remote
+    run_git("remote", "add", name, f"coleaf::https://www.overleaf.com/project/{project}", cwd=folder)
+    settings = {
+        f"remote.{name}.tagOpt": "--no-tags",
+        # Plain `git push overleaf` sends this branch. Other commands that go through all remotes leave Overleaf alone.
+        f"remote.{name}.push": f"refs/heads/{branch}:refs/heads/main",
+        f"remote.{name}.skipFetchAll": "true",
+    }
+    upstream = subprocess.run(
+        ["git", "config", f"branch.{branch}.remote"], cwd=folder, capture_output=True, check=False
+    )
+    if upstream.returncode != 0 and not inside:
+        settings.update({f"branch.{branch}.remote": name, f"branch.{branch}.merge": "refs/heads/main"})
+    for key, value in settings.items():
+        run_git("config", key, value, cwd=folder)
+    print(f"Added the remote {name}. Next: git pull {name} main")
+    if inside:
+        print(
+            "If both sides already have files: git pull --no-rebase --allow-unrelated-histories "
+            f"{name} main\nor, if you know the commit the project was made from: git coleaf base COMMIT"
+        )
+
+
+def project_of_remote(name):
+    address = repo.text("config", f"remote.{name}.url", check=False)
+    found = repo.project_id(address) if address and address.startswith("coleaf:") else None
+    if found is None:
+        raise Failure(f"The remote {name!r} is not an Overleaf project.")
+    return found
+
+
+def command_base(args):
+    """Say from which commit the project was made, when git cannot know."""
+    project = project_of_remote(args.remote)
+    commit = repo.commit_of(args.commit)
+    if commit is None:
+        raise Failure(f"{args.commit} is not a commit.")
+    old = repo.commit_of(repo.ref(project))
+    if old is not None and old != commit and not args.force:
+        raise Failure(f"The project is already known to be at {old[:12]}; --force replaces that.")
+    repo.move(project, commit, old, "base")
+    print(f"The next fetch compares the project with {commit[:12]}.")
+
+
+def command_list(args):
+    """List the projects of the account."""
+    for item in sorted(connect().projects(), key=lambda p: p.get("lastUpdated") or "", reverse=True):
+        print(f"{(item.get('lastUpdated') or '')[:16].replace('T', ' '):<16}  {item['id']}  {item['name']}")
+
+
+def login_path(args):
+    if not args.local:
+        return logins.global_path()
+    path = logins.repository_path()
+    if path is None:
+        raise Failure("--local needs a git repository: the login is kept in its git folder.")
+    return path
+
+
+def command_login(args):
+    """Log in, or find that the login is still valid."""
+    path = login_path(args)
+    if not args.new and logins.load(path) is not None:
+        if is_valid(path):
+            logins.remember(path)
+            print(f"The login is valid ({path}).")
+            return
+        print("The login has expired.")
+    try:
+        from coleaf import window
+    except ImportError as exc:
+        raise Failure(f"The login window needs PySide6 ({exc}). Run: git-coleaf install") from exc
+    found = window.login(profile_dir=logins.profile_dir(path))
+    if found is None:
+        raise Failure("The login was not completed.")
+    logins.save(path, *found)
+    logins.remember(path)
+    print(f"Logged in; saved in {path}.\n{DISCLAIMER}")
+    if logins.path_in_use() != path:
+        print(
+            f"Note: in this repository {logins.path_in_use()} is used instead (git coleaf logout --local removes it)."
+        )
+
+
+def command_logout(args):
+    """Delete a login and its browser profile from this computer."""
+    path = login_path(args)
+    if not path.is_file():
+        raise Failure(f"There is no login in {path}.")
+    path.unlink()
+    shutil.rmtree(logins.profile_dir(path), ignore_errors=True)
+    print(f"Removed {path}.")
+
+
+def command_keepalive(args):
+    """Keep the logins from expiring while you use them."""
+    if args.action == "on":
+        if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", args.time):
+            raise Failure("--time must be HH:MM.", 2)
+        print(f"On, daily at {args.time} ({keepalive.turn_on(args.time)}).")
+    elif args.action == "off":
+        print("Off." if keepalive.turn_off() else "It was not on.")
+    elif args.action == "run":
+        results = keepalive.run(is_valid, print).values()
+        if any(result.startswith("error") for result in results):
+            raise Failure("Some logins could not be checked.")
+        if "expired" in results:
+            raise Failure("A login has expired. Run: git coleaf login", 4)
+    else:
+        print(f"schedule: {keepalive.schedule() or 'off'}")
+        last = logins.read_json(keepalive.state_path(), {})
+        for path in logins.known():
+            check = last.get(str(path))
+            state = f"{check['when'][:16].replace('T', ' ')} {check['result']}" if check else "never checked"
+            print(f"{'*' if path == logins.path_in_use() else ' '} {path}  {state}")
+
+
+def build_parser():
+    parser = argparse.ArgumentParser(
+        prog="git coleaf",
+        description="An Overleaf project as a git remote. Use git itself to fetch, pull and push.",
+        epilog="git-coleaf install (from the checkout) puts the programs on PATH; git-coleaf uninstall removes them.",
+    )
+    parser.add_argument("--version", action="version", version=f"git-coleaf {__version__}")
+    sub = parser.add_subparsers(dest="command", required=True)
+    init = sub.add_parser("init", help="register a project as a remote (makes a repository if there is none)")
+    init.add_argument("project", help="its address, id or name")
+    init.add_argument("folder", nargs="?", default=".", help="default: the current one")
+    init.add_argument("--remote", default="overleaf", metavar="NAME", help="name of the remote (default: overleaf)")
+    init.set_defaults(run=command_init)
+    base = sub.add_parser("base", help="say from which commit the project was made")
+    base.add_argument("commit")
+    base.add_argument("--remote", default="overleaf", metavar="NAME")
+    base.add_argument("--force", action="store_true")
+    base.set_defaults(run=command_base)
+    sub.add_parser("list", help="list your projects").set_defaults(run=command_list)
+    login = sub.add_parser("login", help="log in to Overleaf")
+    login.add_argument("--new", action="store_true", help="also if the login is still valid")
+    logout = sub.add_parser("logout", help="delete a login from this computer")
+    for command, run in ((login, command_login), (logout, command_logout)):
+        command.add_argument("--local", action="store_true", help="of this repository only, kept in its git folder")
+        command.set_defaults(run=run)
+    alive = sub.add_parser("keepalive", help="keep the logins from expiring while you use them")
+    alive.add_argument("action", choices=("on", "off", "status", "run"))
+    alive.add_argument("--time", default="09:00", metavar="HH:MM", help="for on (default: 09:00)")
+    alive.set_defaults(run=command_keepalive)
+    return parser
+
+
+def main(argv):
+    args = build_parser().parse_args(argv[1:])
+    try:
+        args.run(args)
+    except Failure as exc:
+        print(f"git-coleaf: {exc}", file=sys.stderr)
+        return exc.code
+    except NotLoggedIn as exc:
+        print(f"git-coleaf: {exc} Run: git coleaf login", file=sys.stderr)
+        return 4
+    except (OverleafError, repo.RepoError, keepalive.ScheduleError) as exc:
+        print(f"git-coleaf: {exc}", file=sys.stderr)
+        return 1
+    return 0
