@@ -7,8 +7,8 @@ nothing left to fetch afterwards.
 
 import sys
 
+from coleaf import explain, repo
 from coleaf import project as project_
-from coleaf import repo
 from coleaf.account import connect
 from coleaf.client import NotLoggedIn, OverleafError
 
@@ -50,7 +50,10 @@ class Helper:
             elif word == "list":
                 if repo.text("rev-parse", "--absolute-git-dir", check=False) is None:
                     raise repo.RepoError("this needs a git repository (git init).")
+                before = repo.commit_of(repo.ref(self.project))
+                self.note("asking Overleaf what the project holds ...")
                 commit = repo.record(self.project, self.snapshot()[0])
+                self.report(before, commit)
                 self.answer(f"{commit} {MAIN}", f"@{MAIN} HEAD", "")
             elif word == "fetch":
                 self.fetching = True
@@ -66,6 +69,20 @@ class Helper:
                 return
             else:
                 raise repo.RepoError(f"unknown command of git: {line!r}")
+
+    def note(self, message):
+        """Say something that `--quiet` leaves out."""
+        if not self.quiet:
+            say(message)
+
+    def report(self, before, now):
+        """Say what changed on Overleaf."""
+        if before is None or before == now:
+            return
+        files = explain.changed(before, now)
+        self.note(f"{explain.plural(len(files), 'file')} changed on Overleaf since you last asked:")
+        for line in explain.some(files):
+            self.note(line)
 
     def option(self, name, value=""):
         if name == "dry-run":
@@ -89,10 +106,11 @@ class Helper:
             self.upload(repo.commit_of(source), force)
         except project_.RemoteChanged as exc:
             say(str(exc))
+            say("Run git pull, then push again (git coleaf guide conflicts).")
             return f"error {target} fetch first"
         except (OverleafError, repo.RepoError) as exc:
             say(str(exc))
-            say("If some files were sent already, fetch and push again.")
+            say("Nothing is lost. If some files were sent already, git pull, then push again.")
             return f"error {target} the upload failed"
         return f"ok {target}"
 
@@ -123,8 +141,12 @@ class Helper:
                 plan,
                 after,
                 tree,
-                lambda word, path: None if self.quiet else say(f"{word} {path}"),
+                lambda word, path: self.note(f"{word} {path}"),
             )
+        if plan.empty:
+            self.note("no file differs; nothing was sent.")
+        else:
+            self.note(f"sent {explain.plural(len(plan.upload), 'file')}, deleted {len(plan.delete)}.")
         if commit != old:
             repo.move(self.project, commit, old, "push")
 

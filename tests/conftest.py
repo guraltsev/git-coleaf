@@ -33,7 +33,7 @@ def home(tmp_path, monkeypatch):
         monkeypatch.delenv(name)
     home = tmp_path / "home"
     (home / "bin").mkdir(parents=True)
-    (home / "gitconfig").write_text("[user]\nname = T\nemail = t@example.com\n[pull]\nrebase = false\n")
+    (home / "gitconfig").write_text("[user]\nname = T\nemail = t@example.com\n")
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(home / "gitconfig"))
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     monkeypatch.setenv("HOME", str(home))

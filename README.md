@@ -1,6 +1,6 @@
 # git-coleaf
 
-An [Overleaf](https://www.overleaf.com) project as an ordinary git remote. There is nothing to learn but git:
+An [Overleaf](https://www.overleaf.com) project as an ordinary git remote. If you know git, you know how to use it:
 
 ```sh
 git clone coleaf::https://www.overleaf.com/project/0123456789abcdef01234567 paper
@@ -26,6 +26,60 @@ git coleaf login          # a small window with Overleaf's login page
 It uses [uv](https://docs.astral.sh/uv/) if there is one; otherwise your Python must be 3.11 to 3.14. `git-coleaf
 uninstall` removes both again.
 
+## The common workflow
+
+Once per project:
+
+```sh
+git coleaf init "My paper" paper     # name, address or id of the project; makes the folder "paper"
+cd paper
+git pull                             # download
+```
+
+Every day:
+
+```sh
+git pull                             # 1. start with what your coauthors did
+# ... edit, compile ...
+git add .                            # 2. record your work, as often as you like
+git commit -m "Rewrite the introduction"
+git pull                             # 3. what did they do meanwhile? git joins it with yours
+git push                             # 4. send it
+```
+
+```text
+ your coauthors              your repository
+  in the browser
+       |                 edit -> add -> commit
+       v                           |
+   Overleaf  ----- git pull ---->  |   joins both; asks you only if the same lines changed
+   (files)   <---- git push -----  |   refused if Overleaf has something you have not seen
+```
+
+| You want to | |
+| --- | --- |
+| know where you stand, in words | `git coleaf status` |
+| see what a push would send | `git push --dry-run` |
+| see what the others changed, before taking it | `git fetch overleaf`, then `git log -p main..overleaf/main` |
+| try something without showing it | `git switch -c idea`, later `git merge idea` on `main` |
+| solve a conflict | edit the file, `git add` it, `git commit`, `git push` |
+| undo something you pushed | `git revert HEAD`, `git push` |
+| keep the project on GitHub too, also with forks and pull requests | a second remote: `git coleaf guide branches` |
+
+## Learn
+
+New to git or to this? The guide is in the program, and in [docs/guide](docs/guide):
+
+```sh
+git coleaf guide           # the topics
+git coleaf guide start     # start, daily, conflicts, ignoring, branches, existing, computers, undo, problems, words
+git coleaf doctor          # checks the installation, the login and the settings
+git coleaf help            # the commands (git itself takes --help)
+```
+
+While it works, the program says what it does: that it asks Overleaf, which files changed there, and which files it
+sends or deletes. `git push -q` is quiet.
+
 ## Register a project
 
 ```sh
@@ -33,8 +87,9 @@ git coleaf init PROJECT [FOLDER]     # PROJECT: its address, id or name
 ```
 
 makes a git repository if there is none, adds the remote `overleaf` and sets it up: `git push overleaf` sends the current
-branch, tags are left out, and commands that fetch from all remotes (as editors do in the background) skip it. `git
-clone` and `git remote add overleaf coleaf::ADDRESS` work as well, without these settings.
+branch, tags are left out, `git pull` merges unless you chose otherwise, and commands that fetch from all remotes (as
+editors do in the background) skip it. `git clone` and `git remote add overleaf coleaf::ADDRESS` work as well, without
+these settings.
 
 **A repository that has files already.** If a commit has exactly the files of the project, it is recognised and you can
 pull and push at once. If you know the commit the project was made from, say so before the first fetch: `git coleaf base
@@ -88,6 +143,7 @@ addresses. The last known state of a project is the commit `refs/coleaf/PROJECT-
 | `project.py` | complete snapshots, careful uploads |
 | `client.py` | Overleaf's undocumented interface, and nothing else knows it |
 | `logins.py`, `account.py`, `window.py`, `keepalive.py` | logging in |
+| `explain.py` | the guide, `status`, `doctor` |
 | `cli.py`, `boot.py` | `git coleaf`, and starting from the checkout |
 
 Tests: `python -m pytest` (real git and the real helper, against `tests/fake_overleaf.py`).

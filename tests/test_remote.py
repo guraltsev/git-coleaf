@@ -8,6 +8,13 @@ from fake_overleaf import PROJECT
 URL = "coleaf::https://www.overleaf.com/project/" + PROJECT
 
 
+@pytest.fixture(autouse=True)
+def merging(home):
+    """Git asks everybody to choose between merge and rebase; `git coleaf init` does, plain `git clone` cannot."""
+    with (home / "gitconfig").open("a") as f:
+        f.write("[pull]\nrebase = false\n")
+
+
 def commit(git, folder, name, content, **kwargs):
     (folder / name).parent.mkdir(parents=True, exist_ok=True)
     (folder / name).write_bytes(content)
