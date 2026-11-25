@@ -123,6 +123,10 @@ A push sends only the files that differ, and nothing if one of them was changed 
 "fetch first". A download is compared with the project's file list, because Overleaf's ZIP silently lacks files that
 Overleaf failed to read. If an upload breaks off, pull and push again.
 
+**Nothing is downloaded when nothing has changed**: Overleaf counts the changes of a project, and git-coleaf asks for that
+number first. If it is the same, a fetch ends there, and a push reads only the files it is about to replace. Otherwise, and
+once a day, the whole project is downloaded. `git -c coleaf.full=true fetch` downloads it in any case.
+
 Limits: no symbolic links, submodules, Git LFS files, files over 50 MB, or names that Overleaf refuses. Overleaf stores
 text with LF line ends and in UTF-8; the next pull brings such changes. A renamed file is a new one to Overleaf (its
 comments stay with the old one), and emptied folders remain there. Between the last check and the upload, some seconds
@@ -155,6 +159,7 @@ addresses. The last known state of a project is the commit `refs/coleaf/PROJECT-
 | `repo.py` | files to commits and back |
 | `excludes.py` | files held back from a remote |
 | `project.py` | complete snapshots, careful uploads |
+| `seen.py` | whether a download can be skipped |
 | `client.py` | Overleaf's undocumented interface, and nothing else knows it |
 | `logins.py`, `account.py`, `keepalive.py` | logging in |
 | `explain.py` | the guide, `status`, `doctor` |

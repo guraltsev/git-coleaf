@@ -6,6 +6,7 @@
 * A failed upload can simply be repeated.
 """
 
+import hashlib
 import io
 import re
 import time
@@ -139,6 +140,50 @@ def snapshot(client, project_id):
             "; unknown to the tree: " + ", ".join(extra) if extra else "",
         )
     )
+
+
+def blob_hash(content):
+    """Return git's hash of a file; Overleaf uses the same for files that are not documents."""
+    return hashlib.sha1(b"blob %d\0" % len(content) + content, usedforsecurity=False).hexdigest()
+
+
+def remote_hashes(tree):
+    """Return the hashes of the files that are not documents: path -> hash."""
+    found = {}
+
+    def walk(folder, prefix):
+        for item in folder.get("fileRefs", []):
+            found[prefix + item["name"]] = item.get("hash")
+        for sub in folder.get("folders", []):
+            walk(sub, prefix + sub["name"] + "/")
+
+    walk(tree["rootFolder"][0], "")
+    return found
+
+
+def look_at(client, project_id, expected):
+    """Return the project's files as far as `expected` concerns them (path -> contents it may have), and its tree.
+
+    Exactly these files are read, by their hash if Overleaf has one. Of all others, only the names are in the result
+    (with None).
+    """
+    tree = client.project_tree(project_id)
+    hashes = remote_hashes(tree)
+    found = {}
+    for path, (kind, entity_id) in remote_entries(tree).items():
+        if kind == "folder":
+            continue
+        found[path] = None
+        if path not in expected:
+            continue
+        known = {blob_hash(content): content for content in expected[path] if content is not None}
+        if kind == "file" and hashes.get(path) in known:
+            found[path] = known[hashes[path]]
+        elif kind == "file":
+            found[path] = client.read_file(project_id, entity_id)
+        else:
+            found[path] = client.read_doc(project_id, entity_id)
+    return found, tree
 
 
 def make_plan(wanted, remote, base):
