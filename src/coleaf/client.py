@@ -36,6 +36,7 @@ class Client:
     def __init__(self, cookie, csrf="", save=None):
         self._csrf = csrf
         self._save = save
+        self.note = lambda message: None  # told what takes time
         self._cookie = cookie
         self._session = reqs.Session()
         self._session.headers.update({"User-Agent": f"Mozilla/5.0 (compatible; git-coleaf/{__version__})"})
@@ -84,7 +85,7 @@ class Client:
             except (reqs.ConnectionError, reqs.Timeout, reqs.exceptions.ChunkedEncodingError) as exc:
                 if attempt >= ATTEMPTS:
                     raise OverleafError(f"Overleaf cannot be reached: {exc}") from exc
-                self._pause(attempt)
+                self._pause(attempt, "Overleaf cannot be reached")
                 continue
             self._save_rotated_cookie(response)
             if response.status_code in accept:
@@ -96,7 +97,9 @@ class Client:
                 self.projects()  # also reads the current CSRF token
                 continue
             if response.status_code in (429, 500, 502, 503, 504) and attempt < ATTEMPTS:
-                self._pause(attempt, response.headers.get("Retry-After"))
+                self._pause(
+                    attempt, f"Overleaf answered HTTP {response.status_code}", response.headers.get("Retry-After")
+                )
                 continue
             if not response.ok:
                 raise OverleafError(
@@ -104,14 +107,15 @@ class Client:
                 )
             return response
 
-    @staticmethod
-    def _pause(attempt, retry_after=None):
+    def _pause(self, attempt, why, retry_after=None):
         """Wait before the next try: what the server asks for, else longer each time."""
         try:
             seconds = float(retry_after)
         except (TypeError, ValueError):
             seconds = 2**attempt
-        time.sleep(max(0.0, min(seconds, 60.0)))
+        seconds = max(0.0, min(seconds, 60.0))
+        self.note(f"{why}; trying again in {seconds:.0f} s (try {attempt + 1} of {ATTEMPTS})")
+        time.sleep(seconds)
 
     @staticmethod
     def _error_text(response):

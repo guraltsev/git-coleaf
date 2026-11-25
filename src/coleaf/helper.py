@@ -5,7 +5,10 @@ one branch, main, and no tags. The objects are made in this repository while the
 nothing left to fetch afterwards.
 """
 
+import contextlib
 import sys
+import threading
+import time
 
 from coleaf import excludes, explain, repo
 from coleaf import project as project_
@@ -17,6 +20,25 @@ MAIN = "refs/heads/main"
 
 def say(message):
     print("coleaf: " + message.replace("\n", "\ncoleaf: "), file=sys.stderr, flush=True)
+
+
+@contextlib.contextmanager
+def patience(note, every=5.0):
+    """Say every few seconds that this still goes on."""
+    done = threading.Event()
+
+    def speak():
+        start = time.monotonic()
+        while not done.wait(every):
+            note(f"... still waiting for Overleaf ({time.monotonic() - start:.0f} s; Ctrl-C stops, nothing is lost)")
+
+    thread = threading.Thread(target=speak, daemon=True)
+    thread.start()
+    try:
+        yield
+    finally:
+        done.set()
+        thread.join()
 
 
 class Helper:
@@ -39,7 +61,9 @@ class Helper:
 
     def snapshot(self):
         self.client = self.client or connect()
-        return project_.snapshot(self.client, self.project)
+        self.client.note = self.note
+        with patience(self.note):
+            return project_.snapshot(self.client, self.project)
 
     def run(self):
         pushes = []
@@ -54,10 +78,8 @@ class Helper:
                     raise repo.RepoError("this needs a git repository (git init).")
                 excludes.require(self.remote, self.project)
                 before = repo.commit_of(repo.ref(self.project))
-                self.note("asking Overleaf what the project holds ...")
-                commit, self.held = repo.record(
-                    self.project, self.snapshot()[0], self.hidden, excludes.held(self.project)
-                )
+                files = self.snapshot()[0]
+                commit, self.held = repo.record(self.project, files, self.hidden, excludes.held(self.project))
                 excludes.set_held(self.project, self.held)
                 self.report(before, commit)
                 self.answer(f"{commit} {MAIN}", f"@{MAIN} HEAD", "")
@@ -87,7 +109,11 @@ class Helper:
 
     def report(self, before, now):
         """Say what changed on Overleaf."""
-        if before is None or before == now:
+        if before is None:
+            self.note("downloaded for the first time.")
+            return
+        if before == now:
+            self.note("nothing has changed on Overleaf since you last asked.")
             return
         files = explain.changed(before, now)
         self.note(f"{explain.plural(len(files), 'file')} changed on Overleaf since you last asked:")
@@ -141,6 +167,7 @@ class Helper:
         if not before and not after:
             plan, remote, tree = project_.Plan(), {}, None
         else:  # look again: a pre-push hook may have taken its time
+            self.note("looking again, before anything is sent:")
             remote, tree = self.snapshot()
             if force:
                 before |= {path: remote[path] for path in {*before, *after} if path in remote}
@@ -152,14 +179,15 @@ class Helper:
                     say(f"would {word} {path}")
             return
         if not plan.empty:
-            project_.apply_plan(
-                self.client,
-                self.project,
-                plan,
-                after,
-                tree,
-                lambda word, path: self.note(f"{word} {path}"),
-            )
+            with patience(self.note):
+                project_.apply_plan(
+                    self.client,
+                    self.project,
+                    plan,
+                    after,
+                    tree,
+                    lambda word, path: self.note(f"{word} {path}"),
+                )
         if plan.empty:
             self.note("no file differs; nothing was sent.")
         else:
@@ -179,6 +207,9 @@ def main(argv):
         stream.reconfigure(encoding="utf-8", newline="\n", errors="surrogateescape")
     try:
         Helper(argv[1], argv[2], sys.stdin, sys.stdout).run()
+    except KeyboardInterrupt:
+        say("stopped. If files were being sent, git pull, then push again.")
+        return 130
     except NotLoggedIn as exc:
         say(f"{exc} Run: git coleaf login")
         return 1

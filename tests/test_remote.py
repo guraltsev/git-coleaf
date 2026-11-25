@@ -285,7 +285,8 @@ def test_failures_change_nothing(git, fake, paper):
 def test_temporary_failures_and_the_csrf_token(git, fake, paper):
     commit(git, paper, "main.tex", b"mine\n")
     fake.fail_next = [503, 429]
-    git("push")
+    out = git("push").stderr
+    assert "HTTP 503; trying again" in out and "(try 3 of 4)" in out and "upload main.tex (1 of 1, 5 bytes)" in out
     assert fake.files["main.tex"] == b"mine\n"
 
 
@@ -317,3 +318,16 @@ def test_a_file_that_git_ignores_on_overleaf_and_tracks_here(git, fake, paper):
     assert "git ignores these files there" in git("push", ok=False).stderr and fake.files["x.aux"] == b"theirs\n"
     git("push", "--force")
     assert fake.files["x.aux"] == b"mine\n"
+
+
+def test_a_slow_answer_is_no_silence():
+    import time
+
+    from coleaf import helper
+
+    said = []
+    with helper.patience(said.append, every=0.05):
+        time.sleep(0.3)
+    count = len(said)
+    time.sleep(0.15)
+    assert "still waiting for Overleaf" in said[0] and len(said) == count
