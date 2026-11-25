@@ -1,17 +1,26 @@
 """`git coleaf`: what git has no command for. Fetching and pushing are git's own commands."""
 
 import argparse
+import getpass
 import re
-import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 from coleaf import __version__, excludes, explain, keepalive, logins, repo
-from coleaf.account import connect, is_valid
+from coleaf.account import connect, is_valid, log_in
 from coleaf.client import NotLoggedIn, OverleafError
 
 DISCLAIMER = "Whether Overleaf's terms allow your use is your responsibility; see the disclaimer in the README."
+
+
+HOW_TO_LOG_IN = """\
+1. Log in at https://www.overleaf.com/project in your browser. Best in a private window, which you close afterwards
+   without logging out: logging out in the browser ends this login too.
+2. Press F12. Firefox: Storage. Chrome, Edge: Application. Safari: Storage (Develop menu on).
+3. Cookies > https://www.overleaf.com > overleaf_session2: copy its value. It starts with s%3A.
+It gives access to your Overleaf account: do not show it to anybody, and do not write it into a command.
+"""
 
 
 class Failure(Exception):
@@ -162,16 +171,16 @@ def command_login(args):
             print(f"The login is valid ({path}).")
             return
         print("The login has expired.")
+    print(HOW_TO_LOG_IN, flush=True)
     try:
-        from coleaf import window
-    except ImportError as exc:
-        raise Failure(f"The login window needs PySide6 ({exc}). Run: git-coleaf install") from exc
-    found = window.login(profile_dir=logins.profile_dir(path))
-    if found is None:
-        raise Failure("The login was not completed.")
-    logins.save(path, *found)
-    logins.remember(path)
-    print(f"Logged in; saved in {path}.\n{DISCLAIMER}")
+        if sys.stdin.isatty():
+            pasted = getpass.getpass("Paste the value (it is not shown), then Enter: ")
+        else:
+            pasted = sys.stdin.readline()
+    except (EOFError, KeyboardInterrupt):
+        raise Failure("The login was not completed.") from None
+    number = log_in(path, pasted)
+    print(f"Logged in, with access to {explain.plural(number, 'project')}; saved in {path}.\n{DISCLAIMER}")
     if logins.path_in_use() != path:
         print(
             f"Note: in this repository {logins.path_in_use()} is used instead (git coleaf logout --local removes it)."
@@ -179,12 +188,11 @@ def command_login(args):
 
 
 def command_logout(args):
-    """Delete a login and its browser profile from this computer."""
+    """Delete a login from this computer."""
     path = login_path(args)
     if not path.is_file():
         raise Failure(f"There is no login in {path}.")
     path.unlink()
-    shutil.rmtree(logins.profile_dir(path), ignore_errors=True)
     print(f"Removed {path}.")
 
 
@@ -246,7 +254,7 @@ def build_parser():
     helper.add_argument("topic", nargs="?", metavar="COMMAND")
     helper.set_defaults(run=lambda args: build_parser().parse_args([args.topic, "-h"] if args.topic else ["-h"]))
     sub.add_parser("list", help="list your projects").set_defaults(run=command_list)
-    login = sub.add_parser("login", help="log in to Overleaf")
+    login = sub.add_parser("login", help="log in to Overleaf, by pasting the cookie of your browser")
     login.add_argument("--new", action="store_true", help="also if the login is still valid")
     logout = sub.add_parser("logout", help="delete a login from this computer")
     for command, run in ((login, command_login), (logout, command_logout)):

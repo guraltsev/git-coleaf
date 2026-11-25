@@ -10,7 +10,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 WINDOWS = os.name == "nt"
 VENV_PYTHON = ROOT / ".venv" / ("Scripts/python.exe" if WINDOWS else "bin/python")
-SUPPORTED = ((3, 11), (3, 14))  # PySide6 has no wheels for other versions
 PROGRAMS = {"git-coleaf": ROOT / "git-coleaf", "git-remote-coleaf": ROOT / "bin" / "git-remote-coleaf"}
 MARK = "git-coleaf shim"
 
@@ -58,16 +57,24 @@ def links():
     return pairs
 
 
+def has_requirements(python):
+    """Return whether this Python has what git-coleaf needs (and is new enough)."""
+    test = "import sys, requests, bs4; sys.exit(sys.version_info < (3, 11))"
+    return subprocess.run([python, "-c", test], capture_output=True, check=False).returncode == 0
+
+
 def environment_commands():
-    requirements = str(ROOT / "requirements.txt")
-    venv = str(ROOT / ".venv")
+    """Return the commands that make .venv; none if the Python that the programs are started with suffices."""
+    if has_requirements(sys.executable if WINDOWS else shutil.which("python3") or sys.executable):
+        return []
+    requirements, venv = str(ROOT / "requirements.txt"), str(ROOT / ".venv")
     if shutil.which("uv"):
         return [
-            ["uv", "venv", "--clear", "--python", f"3.{SUPPORTED[1][1]}", venv],
+            ["uv", "venv", "--clear", venv],
             ["uv", "pip", "install", "--python", str(VENV_PYTHON), "-r", requirements],
         ]
-    if not SUPPORTED[0] <= sys.version_info[:2] <= SUPPORTED[1]:
-        fail(f"needs Python 3.{SUPPORTED[0][1]} to 3.{SUPPORTED[1][1]}, or uv, which brings its own.")
+    if sys.version_info < (3, 11):  # noqa: UP036  (this is run directly)
+        fail("needs Python 3.11 or later.")
     return [
         [sys.executable, "-m", "venv", "--clear", venv],
         [str(VENV_PYTHON), "-m", "pip", "install", "-r", requirements],
@@ -79,10 +86,13 @@ def install(yes):
         if os.path.lexists(path) and not is_ours(path, target):
             fail(f"{path} exists and is not ours; remove it first.")
     commands = environment_commands()
-    print("This will run (PySide6, for the login window, has some 600 MB):")
-    for command in commands:
-        print("  " + subprocess.list2cmdline(command))
-    print("and put git-coleaf and git-remote-coleaf into", links()[0][0].parent)
+    if commands:
+        print("This will run (requests and beautifulsoup4 are missing; or install them with your system's packages):")
+        for command in commands:
+            print("  " + subprocess.list2cmdline(command))
+    elif (ROOT / ".venv").is_dir():
+        print(f"This will remove {ROOT / '.venv'}, which is not needed: your Python has requests and beautifulsoup4.")
+    print("This will put git-coleaf and git-remote-coleaf into", links()[0][0].parent)
     if not yes:
         try:
             answer = input("Go ahead? [y/N] ")
@@ -93,15 +103,18 @@ def install(yes):
     for command in commands:
         if subprocess.run(command, check=False).returncode != 0:
             fail("that command failed; run install again.")
+    if not commands and (ROOT / ".venv").is_dir():
+        shutil.rmtree(ROOT / ".venv")
+    python = VENV_PYTHON if commands else Path(sys.executable)
     for path, target in links():
         path.parent.mkdir(parents=True, exist_ok=True)
         path.unlink(missing_ok=True)
         if not WINDOWS:
             path.symlink_to(target)
         elif path.suffix == ".cmd":
-            path.write_text(f'@rem {MARK}\n@"{VENV_PYTHON}" "{target}" %*\n', encoding="utf-8")
+            path.write_text(f'@rem {MARK}\n@"{python}" "{target}" %*\n', encoding="utf-8")
         else:  # git for Windows runs this with its sh
-            words = f"{shlex.quote(VENV_PYTHON.as_posix())} {shlex.quote(target.as_posix())}"
+            words = f"{shlex.quote(python.as_posix())} {shlex.quote(target.as_posix())}"
             path.write_text(f'#!/bin/sh\n# {MARK}\nexec {words} "$@"\n', encoding="utf-8", newline="\n")
     if str(links()[0][0].parent) not in os.environ.get("PATH", "").split(os.pathsep):
         print(f"Note: {links()[0][0].parent} is not on PATH.")
