@@ -117,6 +117,7 @@ class Helper:
         except project_.RemoteChanged as exc:
             say(str(exc))
             say("Run git pull, then push again (git coleaf guide conflicts).")
+            say("If that changes nothing, git ignores these files there: delete them on Overleaf, or use --force.")
             return f"error {target} fetch first"
         except (OverleafError, repo.RepoError) as exc:
             say(str(exc))
@@ -142,7 +143,7 @@ class Helper:
         else:  # look again: a pre-push hook may have taken its time
             remote, tree = self.snapshot()
             if force:
-                before |= {path: remote[path] for path in released if path in remote}
+                before |= {path: remote[path] for path in {*before, *after} if path in remote}
             plan = project_.make_plan(after, remote, before)
         project_.check_plan(plan, after, remote)
         if self.dry_run:
