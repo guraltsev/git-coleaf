@@ -61,7 +61,7 @@ class Client:
             except OSError:
                 pass  # failing to store it must not fail the request
 
-    def _request(self, method, url, *, accept=(), **kwargs):
+    def _request(self, method, url, *, accept=(), attempts=ATTEMPTS, **kwargs):
         """Send a request; retry what is temporary and raise on what is not.
 
         Every request made here may be repeated: reading, setting a file to a
@@ -86,7 +86,7 @@ class Client:
                 response = self._session.request(method, url, stream=True, **kwargs, **extra)
                 self._receive(response)
             except (reqs.ConnectionError, reqs.Timeout, reqs.exceptions.ChunkedEncodingError) as exc:
-                if attempt >= ATTEMPTS:
+                if attempt >= attempts:
                     raise OverleafError(f"Overleaf cannot be reached: {exc}") from exc
                 self._pause(attempt, "Overleaf cannot be reached")
                 continue
@@ -99,7 +99,7 @@ class Client:
                 refreshed = True
                 self.projects()  # also reads the current CSRF token
                 continue
-            if response.status_code in (429, 500, 502, 503, 504) and attempt < ATTEMPTS:
+            if response.status_code in (429, 500, 502, 503, 504) and attempt < attempts:
                 self._pause(
                     attempt, f"Overleaf answered HTTP {response.status_code}", response.headers.get("Retry-After")
                 )
@@ -163,6 +163,50 @@ class Client:
         if not r.content.startswith(b"PK"):
             raise OverleafError("Overleaf did not answer with a ZIP file.")
         return r.content
+
+    def updates(self, project_id, number=1):
+        """Return the latest entries of the project's history, newest first; None if it cannot be read."""
+        url = f"{BASE_URL}/project/{project_id}/updates"
+        try:
+            found = self._request("GET", url, params={"min_count": number}, attempts=1).json()["updates"]
+            if all(isinstance(u["fromV"], int) and isinstance(u["toV"], int) for u in found):
+                return found
+        except NotLoggedIn:
+            raise
+        except (OverleafError, KeyError, TypeError, ValueError):
+            pass  # e.g. not for this kind of access; then everything is downloaded
+        return None
+
+    def version(self, project_id):
+        """Return the version of the project in its history; None if it is not known."""
+        found = self.updates(project_id)
+        return found[0]["toV"] if found else None
+
+    def changed_since(self, project_id, version):
+        """Return the current version and the paths changed since `version` (perhaps more); None if not known."""
+        found = self.updates(project_id, 10)
+        if not found:
+            return None
+        paths, oldest = set(), found[0]["toV"]
+        for entry in found:
+            if oldest <= version:
+                break
+            paths.update(entry.get("pathnames") or [])
+            for operation in entry.get("project_ops") or []:
+                for what in ("add", "remove", "rename"):
+                    for key in ("pathname", "newPathname"):
+                        if isinstance(operation.get(what), dict) and key in operation[what]:
+                            paths.add(operation[what][key])
+            oldest = entry["fromV"]
+        return (found[0]["toV"], {path.lstrip("/") for path in paths}) if oldest <= version else None
+
+    def read_doc(self, project_id, doc_id):
+        """Return the current text of a document, as bytes."""
+        return self._request("GET", f"{BASE_URL}/Project/{project_id}/doc/{doc_id}/download").content
+
+    def read_file(self, project_id, file_id):
+        """Return a file that is not a document."""
+        return self._request("GET", f"{BASE_URL}/Project/{project_id}/file/{file_id}").content
 
     def create_folder(self, project_id, parent_folder_id, folder_name):
         """Create a folder and return its entry (with `_id`)."""

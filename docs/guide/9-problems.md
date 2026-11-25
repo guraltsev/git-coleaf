@@ -8,6 +8,8 @@
 | `not the value of the cookie` | Copy the value of `overleaf_session2`, not its name or another cookie. |
 | `Overleaf does not accept that cookie` | Log in again in the browser, and copy the new value. |
 | `The download does not agree with the project's file tree` | Overleaf left a file out, or somebody is adding files. Nothing changed here; try again in a minute. |
+| every fetch is slow | Only changes need a download, but then of the whole project: large images make it slow. |
+| a change on Overleaf does not arrive | Rare: `git -c coleaf.full=true fetch overleaf` downloads everything. |
 | `the upload failed` | Some files may have been sent. `git pull`, then `git push`. |
 | `refusing to merge unrelated histories` | `git coleaf guide existing` |
 | `has no exclude file` | `git coleaf exclude --suggested` (or `--blank`) makes one. After `git remote rename`: rename its folder in `.git/info/exclude-remote-branch`. |

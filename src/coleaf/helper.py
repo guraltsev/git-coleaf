@@ -10,12 +10,14 @@ import sys
 import threading
 import time
 
-from coleaf import excludes, explain, repo
+from coleaf import excludes, explain, repo, seen
 from coleaf import project as project_
 from coleaf.account import connect
 from coleaf.client import NotLoggedIn, OverleafError
 
 MAIN = "refs/heads/main"
+# Up to so many files are read one by one; for more, the whole project is downloaded.
+SINGLE_FILES = 20
 
 
 def say(message):
@@ -53,6 +55,7 @@ class Helper:
         self.stdin, self.stdout = stdin, stdout
         self.client = None
         self.held = set()
+        self.version = None
         self.dry_run = False
         self.quiet = False
 
@@ -79,10 +82,7 @@ class Helper:
                     raise repo.RepoError("this needs a git repository (git init).")
                 excludes.require(self.remote, self.project)
                 before = repo.commit_of(repo.ref(self.project))
-                files = self.snapshot()[0]
-                commit, self.held = repo.record(self.project, files, self.hidden, excludes.held(self.project))
-                excludes.set_held(self.project, self.held)
-                self.report(before, commit)
+                commit = self.look(before)
                 self.answer(f"{commit} {MAIN}", f"@{MAIN} HEAD", "")
             elif word == "fetch":
                 self.fetching = True
@@ -98,6 +98,51 @@ class Helper:
                 return
             else:
                 raise repo.RepoError(f"unknown command of git: {line!r}")
+
+    def look(self, before):
+        """Record what the project holds now; return the commit."""
+        known = seen.version(self.project)
+        self.client = self.client or connect()
+        self.client.note = self.note
+        self.note("asking Overleaf for the version of the project ...")
+        with patience(self.note, lambda: self.client.state):
+            self.version = self.client.version(self.project)
+        if known is not None and known == self.version:
+            self.held = excludes.held(self.project)
+            self.note(f"nothing has changed on Overleaf (version {known}); no download is needed.")
+            return before
+        files = self.snapshot()[0]
+        commit, self.held = repo.record(self.project, files, self.hidden, excludes.held(self.project))
+        excludes.set_held(self.project, self.held)
+        seen.remember(self.project, self.version)
+        self.report(before, commit)
+        return commit
+
+    def look_again(self, before, after):
+        """Return what the project has now where a push concerns it, and its tree."""
+        concerned = {*before, *after}
+        self.note("looking again, before anything is sent ...")
+        if len(concerned) > SINGLE_FILES:
+            return self.snapshot()
+        expected = {path: (before.get(path), after.get(path)) for path in concerned}
+        with patience(self.note, lambda: self.client.state):
+            return project_.look_at(self.client, self.project, expected)
+
+    def settle(self, plan, after):
+        """After a push: if Overleaf has exactly what was sent, and nobody else changed anything, remember its version."""
+        version = None
+        touched = {*plan.upload, *plan.delete}
+        if self.version is not None and len(touched) <= SINGLE_FILES:
+            with contextlib.suppress(OverleafError):  # then the next fetch downloads
+                changed = self.client.changed_since(self.project, self.version)
+                if changed is not None and changed[1] <= touched:
+                    expected = {path: (after.get(path),) for path in touched}
+                    now, _ = project_.look_at(self.client, self.project, expected)
+                    if all(path in now and now[path] == after[path] for path in plan.upload) and not (
+                        set(plan.delete) & set(now)
+                    ):
+                        version = changed[0]
+        seen.advance(self.project, version, seen.downloaded(self.project))
 
     def hidden(self, paths):
         """Return those of `paths` that this remote does not get."""
@@ -168,8 +213,7 @@ class Helper:
         if not before and not after:
             plan, remote, tree = project_.Plan(), {}, None
         else:  # look again: a pre-push hook may have taken its time
-            self.note("looking again, before anything is sent:")
-            remote, tree = self.snapshot()
+            remote, tree = self.look_again(before, after)
             if force:
                 before |= {path: remote[path] for path in {*before, *after} if path in remote}
             plan = project_.make_plan(after, remote, before)
@@ -198,6 +242,10 @@ class Helper:
         if commit != old:
             repo.move(self.project, commit, old, "push")
         excludes.set_held(self.project, kept)
+        if not plan.empty:
+            self.settle(plan, after)
+        elif commit != old:
+            seen.advance(self.project, self.version, seen.downloaded(self.project))
 
 
 def main(argv):
