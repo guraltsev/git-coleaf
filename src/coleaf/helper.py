@@ -7,7 +7,7 @@ nothing left to fetch afterwards.
 
 import sys
 
-from coleaf import explain, repo
+from coleaf import excludes, explain, repo
 from coleaf import project as project_
 from coleaf.account import connect
 from coleaf.client import NotLoggedIn, OverleafError
@@ -28,6 +28,7 @@ class Helper:
             raise repo.RepoError(f"{address!r} is not an Overleaf project; use coleaf::<address or id of the project>.")
         self.stdin, self.stdout = stdin, stdout
         self.client = None
+        self.held = set()
         self.dry_run = False
         self.quiet = False
 
@@ -52,7 +53,10 @@ class Helper:
                     raise repo.RepoError("this needs a git repository (git init).")
                 before = repo.commit_of(repo.ref(self.project))
                 self.note("asking Overleaf what the project holds ...")
-                commit = repo.record(self.project, self.snapshot()[0])
+                commit, self.held = repo.record(
+                    self.project, self.snapshot()[0], self.hidden, excludes.held(self.project)
+                )
+                excludes.set_held(self.project, self.held)
                 self.report(before, commit)
                 self.answer(f"{commit} {MAIN}", f"@{MAIN} HEAD", "")
             elif word == "fetch":
@@ -69,6 +73,10 @@ class Helper:
                 return
             else:
                 raise repo.RepoError(f"unknown command of git: {line!r}")
+
+    def hidden(self, paths):
+        """Return those of `paths` that this remote does not get."""
+        return excludes.matching(paths, excludes.files_for(self.project))
 
     def note(self, message):
         """Say something that `--quiet` leaves out."""
@@ -120,13 +128,22 @@ class Helper:
             raise repo.RepoError("there is nothing to push.")
         if not force and not repo.is_ancestor(old, commit):
             raise repo.RepoError("Overleaf has changes that this commit does not contain; fetch first.")
-        before, after = repo.changed_blobs(old, commit)
+        if excludes.orphans() and not excludes.files_for(self.project):
+            names = ", ".join(str(path) for path in excludes.orphans())
+            raise repo.RepoError(f"{names} belongs to no remote; was it renamed? Rename its folder or delete it first.")
+        hidden = self.hidden({*repo.entries(repo.tree_of(old)), *repo.entries(repo.tree_of(commit))})
+        before, after = repo.changed_blobs(old, commit, hidden)
+        released = self.held - hidden  # excluded before and not now: to be sent as new files
+        before = {path: content for path, content in before.items() if path not in released}
+        after |= repo.blobs(commit, released)
         if not repo.git("ls-tree", commit):
             raise repo.RepoError("the commit has no files.")
         if not before and not after:
             plan, remote, tree = project_.Plan(), {}, None
         else:  # look again: a pre-push hook may have taken its time
             remote, tree = self.snapshot()
+            if force:
+                before |= {path: remote[path] for path in released if path in remote}
             plan = project_.make_plan(after, remote, before)
         project_.check_plan(plan, after, remote)
         if self.dry_run:
@@ -147,8 +164,11 @@ class Helper:
             self.note("no file differs; nothing was sent.")
         else:
             self.note(f"sent {explain.plural(len(plan.upload), 'file')}, deleted {len(plan.delete)}.")
+        kept = hidden & set(repo.entries(repo.tree_of(commit)))
+        excludes.set_held(self.project, self.held | kept)
         if commit != old:
             repo.move(self.project, commit, old, "push")
+        excludes.set_held(self.project, kept)
 
 
 def main(argv):

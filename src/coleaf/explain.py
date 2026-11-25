@@ -5,7 +5,7 @@ import shutil
 from datetime import datetime
 from pathlib import Path
 
-from coleaf import keepalive, logins, repo
+from coleaf import excludes, keepalive, logins, repo
 
 GUIDE = Path(__file__).resolve().parents[2] / "docs" / "guide"
 
@@ -34,18 +34,6 @@ def plural(number, what):
     return f"{number} {what}{'' if number == 1 else 's'}"
 
 
-def remotes():
-    """Return remote name -> project id, for the Overleaf projects of this repository."""
-    out = repo.text("config", "--get-regexp", r"^remote\..*\.url$", check=False) or ""
-    found = {}
-    for line in out.splitlines():
-        key, _, address = line.partition(" ")
-        project = repo.project_id(address) if address.startswith("coleaf:") else None
-        if project:
-            found[key.removeprefix("remote.").removesuffix(".url")] = project
-    return found
-
-
 def changed(old, new):
     """Return the files that differ between two commits, as git shows them (`M path`)."""
     out = repo.split(repo.git("diff", "--name-status", "--no-renames", "-z", old, new))
@@ -61,7 +49,7 @@ def status():
     """Return lines that say where this repository and Overleaf stand, and what to do next."""
     if repo.text("rev-parse", "--absolute-git-dir", check=False) is None:
         return ["This folder is not a git repository.", "Next: git coleaf guide start"]
-    found = remotes()
+    found = repo.remotes()
     if not found:
         return ["This repository is not connected to an Overleaf project.", "Next: git coleaf guide existing"]
     lines = []
@@ -90,6 +78,9 @@ def status_of(name, project):
     if len(dirty) > len(tracked):
         new = [line[3:] for line in dirty if line.startswith("??")]
         lines += [f"{plural(len(new), 'new file')} that git does not track (`git add` or ignore them):", *some(new)]
+    back = sorted(excludes.matching(repo.entries(repo.tree_of(head)), excludes.files_for(project)))
+    if back:
+        lines += [f"Held back from {name} ({excludes.relative(name)}):", *some(back)]
     if repo.text("merge-base", head, theirs, check=False) is None:
         return [*lines, "Your files and Overleaf's have no common past.", "Next: git coleaf guide existing"]
     to_pull = int(repo.text("rev-list", "--count", f"{head}..{theirs}"))
@@ -102,7 +93,8 @@ def status_of(name, project):
         ]
     if to_push:
         base = repo.text("merge-base", head, theirs)
-        lines += [f"{plural(to_push, 'commit')} of yours not sent; files that differ:", *some(changed(base, head))]
+        sent = [line for line in changed(base, head) if line.split(" ", 1)[1] not in back]
+        lines += [f"{plural(to_push, 'commit')} of yours not sent; files that differ:", *(some(sent) or ["    (none)"])]
     if to_pull:
         step = f"git pull {name} main" + (", then push" if to_push else "")
     elif tracked:
@@ -154,7 +146,9 @@ def doctor():
     except OSError as exc:
         result.append((False, f"keepalive: {exc}"))
     if repo.text("rev-parse", "--absolute-git-dir", check=False) is not None:
-        for name, project in remotes().items():
+        for path in excludes.orphans():
+            result.append((False, f"{path} belongs to no remote (renamed or removed?); rename its folder or delete it"))
+        for name, project in repo.remotes().items():
             result.append((True, f"remote {name}: project {project}"))
             if repo.text("config", f"remote.{name}.skipFetchAll", check=False) != "true":
                 result.append(
