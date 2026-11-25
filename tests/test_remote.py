@@ -326,8 +326,29 @@ def test_a_slow_answer_is_no_silence():
     from coleaf import helper
 
     said = []
-    with helper.patience(said.append, every=0.05):
+    with helper.patience(said.append, lambda: "0.5 MB received", every=0.05):
         time.sleep(0.3)
     count = len(said)
     time.sleep(0.15)
-    assert "still waiting for Overleaf" in said[0] and len(said) == count
+    assert "still waiting for Overleaf" in said[0] and "0.5 MB received" in said[0] and len(said) == count
+
+
+def test_the_client_says_what_it_waits_for(fake):
+    from coleaf import client
+
+    states = []
+
+    class Watched(client.Client):
+        def __setattr__(self, name, value):
+            super().__setattr__(name, value)
+            if name == "state":
+                states.append(value)
+
+    fake.files["big.png"] = bytes(range(256)) * 4000
+    original, client.BASE_URL = client.BASE_URL, fake.url
+    try:
+        assert len(Watched("c", "token").download_project(PROJECT)) > 1_000_000
+    finally:
+        client.BASE_URL = original
+    assert states[:3] == ["", "no answer yet", "answered, no data yet"] and states[-1] == ""
+    assert "0.1 MB received" in states and "1.0 MB received" in states
