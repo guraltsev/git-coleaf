@@ -9,7 +9,36 @@ sys.path.insert(0, str(HERE.parent / "src"))
 
 from coleaf import boot
 
-if sys.argv[1:2] in (["install"], ["uninstall"]) and sys.argv[2:] in ([], ["--yes"]):
-    boot.install("--yes" in sys.argv) if sys.argv[1] == "install" else boot.uninstall()
+USAGE = {
+    "install": """usage: git-coleaf install [--yes] [--ff]
+
+Put git-coleaf and git-remote-coleaf into ~/.local/bin, linked to this checkout. It asks first, and says
+afterwards when the checkout's upstream has newer commits.
+
+  --yes   do not ask
+  --ff    first pull the upstream's newer commits (fast-forward only), then install the pulled version;
+          if that is not possible (local changes, commits of its own, upstream unreachable) it says what
+          to solve and changes nothing
+
+examples: ./git-coleaf install; ./git-coleaf install --ff --yes""",
+    "uninstall": """usage: git-coleaf uninstall [--yes]
+
+Remove what install put into ~/.local/bin, and the checkout's .venv.""",
+}
+ALLOWED = {"install": {"--yes", "--ff"}, "uninstall": {"--yes"}}
+
+command, options = sys.argv[1] if len(sys.argv) > 1 else "", sys.argv[2:]
+if command in USAGE:
+    if "-h" in options or "--help" in options:
+        print(USAGE[command])
+        sys.exit(0)
+    if len(set(options)) != len(options) or not set(options) <= ALLOWED[command]:
+        print(USAGE[command].splitlines()[0], file=sys.stderr)
+        print(f"git-coleaf {command}: unknown or repeated option in: {' '.join(options)}", file=sys.stderr)
+        sys.exit(2)
+    if command == "install":
+        boot.install("--yes" in options, "--ff" in options)
+    else:
+        boot.uninstall()
 else:
     boot.start(HERE, "cli")
