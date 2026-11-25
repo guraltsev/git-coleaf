@@ -8,7 +8,8 @@
 | `The download does not agree with the project's file tree` | Overleaf left a file out, or somebody is adding files. Nothing changed here; try again in a minute. |
 | `the upload failed` | Some files may have been sent. `git pull`, then `git push`. |
 | `refusing to merge unrelated histories` | `git coleaf guide existing` |
-| `belongs to no remote` | A remote was renamed: rename its folder in `.git/info/exclude-remote-branch` too. |
+| `has no exclude file` | `git coleaf exclude --suggested` (or `--blank`) makes one. After `git remote rename`: rename its folder in `.git/info/exclude-remote-branch`. |
+| `Not with git clone` | `git coleaf init PROJECT FOLDER` instead |
 | `has only the branch main` | `git push overleaf main`, or `git push overleaf MYBRANCH:main` |
 | `Please tell me who you are` | `git config --global user.name "..."`, the same for `user.email` |
 | `'coleaf' is not a git command`, `remote helper 'coleaf'` not found | `./git-coleaf install` in the checkout; is `~/.local/bin` on PATH? |

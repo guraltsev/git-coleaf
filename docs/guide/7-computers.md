@@ -1,7 +1,7 @@
 # computers: more than one computer
 
 Give the repository a second remote that both computers use (GitHub, a server; see `git coleaf guide branches`) and run
-`git coleaf init` on each, with the same list of files to hold back (`git coleaf guide ignoring`). On arrival, pull from that remote first, then from Overleaf:
+`git coleaf init` on each, then make the same list of files to hold back (`git coleaf guide ignoring`). On arrival, pull from that remote first, then from Overleaf:
 
     git pull origin main
     git pull overleaf main

@@ -16,13 +16,14 @@ MAIN = "refs/heads/main"
 
 
 def say(message):
-    print("coleaf: " + message, file=sys.stderr, flush=True)
+    print("coleaf: " + message.replace("\n", "\ncoleaf: "), file=sys.stderr, flush=True)
 
 
 class Helper:
     """One run of the helper."""
 
-    def __init__(self, address, stdin, stdout):
+    def __init__(self, remote, address, stdin, stdout):
+        self.remote = remote
         self.project = repo.project_id(address)
         if self.project is None:
             raise repo.RepoError(f"{address!r} is not an Overleaf project; use coleaf::<address or id of the project>.")
@@ -51,6 +52,7 @@ class Helper:
             elif word == "list":
                 if repo.text("rev-parse", "--absolute-git-dir", check=False) is None:
                     raise repo.RepoError("this needs a git repository (git init).")
+                excludes.require(self.remote, self.project)
                 before = repo.commit_of(repo.ref(self.project))
                 self.note("asking Overleaf what the project holds ...")
                 commit, self.held = repo.record(
@@ -128,9 +130,6 @@ class Helper:
             raise repo.RepoError("there is nothing to push.")
         if not force and not repo.is_ancestor(old, commit):
             raise repo.RepoError("Overleaf has changes that this commit does not contain; fetch first.")
-        if excludes.orphans() and not excludes.files_for(self.project):
-            names = ", ".join(str(path) for path in excludes.orphans())
-            raise repo.RepoError(f"{names} belongs to no remote; was it renamed? Rename its folder or delete it first.")
         hidden = self.hidden({*repo.entries(repo.tree_of(old)), *repo.entries(repo.tree_of(commit))})
         before, after = repo.changed_blobs(old, commit, hidden)
         released = self.held - hidden  # excluded before and not now: to be sent as new files
@@ -178,7 +177,7 @@ def main(argv):
     for stream in (sys.stdin, sys.stdout):
         stream.reconfigure(encoding="utf-8", newline="\n", errors="surrogateescape")
     try:
-        Helper(argv[2], sys.stdin, sys.stdout).run()
+        Helper(argv[1], argv[2], sys.stdin, sys.stdout).run()
     except NotLoggedIn as exc:
         say(f"{exc} Run: git coleaf login")
         return 1

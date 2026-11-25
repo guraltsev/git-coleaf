@@ -1,7 +1,6 @@
 """`git coleaf`: what git has no command for. Fetching and pushing are git's own commands."""
 
 import argparse
-import os
 import re
 import shutil
 import subprocess
@@ -74,13 +73,14 @@ def command_init(args):
         settings[f"branch.{branch}.rebase"] = "false"
     for key, value in settings.items():
         run_git("config", key, value, cwd=folder)
-    if suggest_excludes(folder, name):
-        print(f"Files held back from {name}, also tracked ones, are listed in\n  {excludes.relative(name)}")
     print(f"Added the remote {name}. Nothing has been sent or downloaded yet.")
+    if folder != Path():
+        print(f"Next: cd {folder}")
+    print(f"Next: say which files {name} does not get; until then it does not work. " + excludes.how_to_make(name))
     if inside:
-        print("Next: git coleaf guide existing")
+        print("Then: git coleaf guide existing")
     else:
-        print(f"Next: cd {folder}, then git pull" if folder != Path() else "Next: git pull")
+        print("Then: git pull")
         print("New to this? git coleaf guide daily")
 
 
@@ -106,14 +106,15 @@ def command_doctor(_args):
         raise Failure("There are problems (above).")
 
 
-def suggest_excludes(folder, name):
-    """Write the suggested exclude file of the remote."""
-    here = Path.cwd()
-    os.chdir(folder)
-    try:
-        return excludes.suggest(name)
-    finally:
-        os.chdir(here)
+def command_exclude(args):
+    """Show the exclude file of a remote; make it only if asked to."""
+    project_of_remote(args.remote)
+    path = excludes.file_of(args.remote)
+    if args.make and not excludes.create(args.remote, args.make == "blank"):
+        raise Failure(f"It is there already; edit it: {path}")
+    if not path.is_file():
+        raise Failure(f"The remote {args.remote} has no exclude file yet.\n{excludes.how_to_make(args.remote)}")
+    print(f"{path}\n{path.read_text(encoding='utf-8').rstrip() or '(blank: every tracked file is sent)'}")
 
 
 def project_of_remote(name):
@@ -229,6 +230,12 @@ def build_parser():
     init.add_argument("project", help="its address, id or name")
     init.add_argument("folder", nargs="?", default=".", help="default: the current one")
     init.add_argument("--remote", default="overleaf", metavar="NAME", help="name of the remote (default: overleaf)")
+    exclude = sub.add_parser("exclude", help="show the list of files a remote does not get, or make it")
+    exclude.add_argument("--remote", default="overleaf", metavar="NAME")
+    exclude.set_defaults(run=command_exclude)
+    make = exclude.add_mutually_exclusive_group()
+    for word, text in (("suggested", "make it, with the suggested list"), ("blank", "make it, blank")):
+        make.add_argument("--" + word, dest="make", action="store_const", const=word, help=text)
     init.set_defaults(run=command_init)
     base = sub.add_parser("base", help="say from which commit the project was made")
     base.add_argument("commit")

@@ -66,6 +66,8 @@ def git(fake, home, tmp_path):
 
 @pytest.fixture
 def paper(git, tmp_path):
-    """A clone of the project."""
-    git("clone", "-q", "coleaf::" + PROJECT, "paper", cwd=tmp_path)
+    """A repository of the project, as remote origin, with a blank exclude file."""
+    git("coleaf", "init", "--remote", "origin", PROJECT, "paper", cwd=tmp_path)
+    git("coleaf", "exclude", "--remote", "origin", "--blank")
+    git("pull", "-q")
     return tmp_path / "paper"

@@ -7,6 +7,7 @@ from fake_overleaf import PROJECT
 @pytest.fixture
 def paper(git, tmp_path):
     git("coleaf", "init", "Paper", "paper", cwd=tmp_path)
+    git("coleaf", "exclude", "--suggested")
     git("pull")
     return tmp_path / "paper"
 
@@ -127,6 +128,7 @@ def test_the_commit_of_another_computer_is_recognised(git, fake, paper, tmp_path
     git("clone", "-q", str(paper), "other", cwd=tmp_path)
     other = tmp_path / "other"
     git("coleaf", "init", PROJECT, cwd=other)
+    git("coleaf", "exclude", "--suggested", cwd=other)
     git("fetch", "overleaf", cwd=other)
     assert git("rev-parse", "overleaf/main", cwd=other).stdout == git("rev-parse", "main").stdout
 
@@ -137,7 +139,7 @@ def test_a_renamed_remote_and_an_address_do_not_leak(git, fake, paper):
     assert "a.tex" in fake.files and "CLAUDE.md" not in fake.files
     git("remote", "rename", "overleaf", "ol")
     save(git, paper, b_tex="b\n")
-    assert "belongs to no remote" in git("push", "ol", "main:main", ok=False).stderr and "b.tex" not in fake.files
+    assert "has no exclude file" in git("push", "ol", "main:main", ok=False).stderr and "b.tex" not in fake.files
     assert "belongs to no remote" in git("coleaf", "doctor", ok=False).stdout
     folder = paper / ".git/info/exclude-remote-branch"
     (folder / "overleaf").rename(folder / "ol")
@@ -167,3 +169,37 @@ def test_an_upload_that_breaks_off(git, fake, paper):
     git("pull")
     assert fake.files["b.tex"] == b"b\n" and "notes.txt" not in fake.files
     assert (paper / "notes.txt").exists() and in_step(git)
+
+
+def test_without_an_exclude_file_nothing_works_and_overleaf_is_not_asked(git, fake, paper):
+    path = exclude(paper)
+    path.unlink()
+    save(git, paper, a_tex="a\n")
+    before = list(fake.log)
+    for args in (["fetch"], ["pull"], ["push"], ["push", "--force"], ["ls-remote", "overleaf"]):
+        assert "has no exclude file" in git(*args, ok=False).stderr
+    assert "with an exclude file" in git("push", "coleaf::" + PROJECT, "main", ok=False).stderr
+    assert fake.log == before and "git coleaf exclude --suggested" in git("coleaf", "status").stdout
+    assert "no exclude file" in git("coleaf", "doctor", ok=False).stdout
+    path.write_text("")
+    git("push")
+    assert "a.tex" in fake.files
+
+
+def test_the_file_is_made_only_when_asked(git, paper, tmp_path):
+    assert "CLAUDE.md" in git("coleaf", "exclude").stdout
+    assert "there already" in git("coleaf", "exclude", "--blank", ok=False).stderr
+    path = exclude(paper)
+    path.unlink()
+    assert "--suggested" in git("coleaf", "exclude", ok=False).stderr and not path.exists()
+    assert "(blank" in git("coleaf", "exclude", "--blank").stdout and path.read_text() == ""
+    assert "not an Overleaf project" in git("coleaf", "exclude", "--remote", "nope", ok=False).stderr
+    made = git("coleaf", "init", PROJECT, "fresh", cwd=tmp_path).stdout
+    assert "git coleaf exclude --suggested" in made
+    assert not (tmp_path / "fresh/.git/info/exclude-remote-branch").exists()
+
+
+def test_git_clone_points_to_init(git, fake, home, tmp_path):
+    before = list(fake.log)
+    refused = git("clone", "coleaf::" + PROJECT, "x", cwd=tmp_path, ok=False)
+    assert "git coleaf init " + PROJECT in refused.stderr and fake.log == before
