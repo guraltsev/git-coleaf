@@ -1,6 +1,8 @@
 [tool.ruff]
 line-length = 120
 target-version = "py311"
+# Shared with the owner's other programs and copied unchanged: not formatted or linted here.
+extend-exclude = ["src/coleaf/upstream.py", "tests/test_upstream.py"]
 
 [tool.ruff.lint]
 ignore = ["E402", "BLE001", "PLW1510", "UP031", "ISC004"]
