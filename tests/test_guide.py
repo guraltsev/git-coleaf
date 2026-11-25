@@ -49,7 +49,9 @@ def test_start_and_daily(git, fake, tmp_path):
     assert "look first" in git("log", "-p", "main..overleaf/main").stdout
     assert "On Overleaf, and not in your branch main" in say(git) and "Next: git pull overleaf main" in say(git)
     git("merge", "overleaf/main")
-    assert "asking" not in git("fetch", "-q", "overleaf").stderr
+    assert "coleaf:" not in git("fetch", "-q", "overleaf").stderr
+    out = git("fetch", "overleaf").stderr
+    assert "downloading" in out and "3 files, " in out and "nothing has changed on Overleaf" in out
 
 
 def test_conflicts(git, fake, tmp_path):

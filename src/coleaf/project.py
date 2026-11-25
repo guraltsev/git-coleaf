@@ -105,6 +105,13 @@ def read_zip(data):
         raise OverleafError(f"The download is damaged: {exc}") from exc
 
 
+def size(number):
+    """Return a number of bytes for people."""
+    return (
+        f"{number} bytes" if number < 1000 else f"{number / 1e3:.0f} kB" if number < 1e6 else f"{number / 1e6:.1f} MB"
+    )
+
+
 def snapshot(client, project_id):
     """Return all files of the project (path -> bytes) and its tree.
 
@@ -112,12 +119,18 @@ def snapshot(client, project_id):
     tried a few times.
     """
     for attempt in range(1, SNAPSHOT_TRIES + 1):
+        client.note("downloading the project ...")
         files = read_zip(client.download_project(project_id))
+        client.note(
+            f"{len(files)} file{'' if len(files) == 1 else 's'}, {size(sum(map(len, files.values())))}; "
+            "comparing with Overleaf's list of files ..."
+        )
         tree = client.project_tree(project_id)
         expected = {p for p, (kind, _) in remote_entries(tree).items() if kind != "folder"}
         if expected == set(files):
             return files, tree
         if attempt < SNAPSHOT_TRIES:
+            client.note("they differ (somebody may be adding files); trying again ...")
             time.sleep(2 * attempt)
     missing, extra = sorted(expected - set(files)), sorted(set(files) - expected)
     raise OverleafError(
@@ -199,8 +212,8 @@ def apply_plan(client, project_id, plan, local, tree, report=lambda word, path: 
         remove(path)
     if early or folders_first:
         tree = client.project_tree(project_id)
-    for path in plan.upload:
-        report("upload", path)
+    for number, path in enumerate(plan.upload, 1):
+        report("upload", f"{path} ({number} of {len(plan.upload)}, {size(len(local[path]))})")
         client.upload_file(project_id, tree, path, local[path])
     for path in plan.delete:
         if path not in early:
