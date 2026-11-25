@@ -5,6 +5,8 @@
 | `rejected ... fetch first` or `non-fast-forward` | Overleaf has something you do not have: `git pull`, then push. |
 | `CONFLICT` | `git coleaf guide conflicts` |
 | `You are not logged in`, `login has expired` | `git coleaf login` |
+| `not the value of the cookie` | Copy the value of `overleaf_session2`, not its name or another cookie. |
+| `Overleaf does not accept that cookie` | Log in again in the browser, and copy the new value. |
 | `The download does not agree with the project's file tree` | Overleaf left a file out, or somebody is adding files. Nothing changed here; try again in a minute. |
 | `the upload failed` | Some files may have been sent. `git pull`, then `git push`. |
 | `refusing to merge unrelated histories` | `git coleaf guide existing` |

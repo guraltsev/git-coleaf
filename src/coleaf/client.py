@@ -41,15 +41,21 @@ class Client:
         self._session.headers.update({"User-Agent": f"Mozilla/5.0 (compatible; git-coleaf/{__version__})"})
         self._session.cookies.set(COOKIE, cookie, domain=COOKIE_DOMAIN, path="/")
 
+    @property
+    def session(self):
+        """The cookie and the CSRF token as they are now."""
+        return self._cookie, self._csrf
+
     def _save_rotated_cookie(self, response):
         """Keep a new cookie. An error or the login page may carry that of an anonymous session, so these do not count."""
         if response.status_code >= 400 or urlparse(response.url).path.rstrip("/") == "/login":
             return
         current = self._session.cookies.get(COOKIE, domain=COOKIE_DOMAIN)
-        if self._save and current and current != self._cookie:
+        if current and current != self._cookie:
             self._cookie = current
             try:
-                self._save(current, self._csrf)
+                if self._save:
+                    self._save(current, self._csrf)
             except OSError:
                 pass  # failing to store it must not fail the request
 

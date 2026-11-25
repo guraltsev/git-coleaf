@@ -138,12 +138,6 @@ def doctor():
     if saved and os.name != "nt" and path.stat().st_mode & 0o77:
         result.append((False, f"login: others can read {path}; run chmod 600 on it"))
     try:
-        import PySide6  # noqa: F401
-
-        result.append((True, "login window: PySide6 is there"))
-    except ImportError:
-        result.append((False, "login window: PySide6 is missing; run ./git-coleaf install in the checkout"))
-    try:
         result.append((True, f"keepalive: {keepalive.schedule() or 'off'}"))
     except OSError as exc:
         result.append((False, f"keepalive: {exc}"))
