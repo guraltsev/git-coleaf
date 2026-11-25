@@ -16,6 +16,7 @@ def save(git, folder, name, text, message="m"):
 
 def begin(git, tmp_path):
     git("coleaf", "init", "Paper", "paper", cwd=tmp_path)
+    git("coleaf", "exclude", "--suggested")
     git("pull")
     return tmp_path / "paper"
 
@@ -27,6 +28,7 @@ def say(git, **kwargs):
 def test_start_and_daily(git, fake, tmp_path):
     assert "not a git repository" in say(git, cwd=tmp_path)
     git("coleaf", "init", "Paper", "paper", cwd=tmp_path)
+    git("coleaf", "exclude", "--suggested")
     assert "Nothing has been downloaded" in say(git)
     git("pull")
     paper = tmp_path / "paper"
@@ -110,6 +112,7 @@ def test_existing(git, fake, tmp_path):
     save(git, repo, "mine.tex", "m\n")
     assert "not connected" in say(git, cwd=repo)
     assert "guide existing" in git("coleaf", "init", PROJECT, cwd=repo).stdout
+    git("coleaf", "exclude", "--suggested", cwd=repo)
     git("fetch", "overleaf", cwd=repo)
     assert "no common past" in say(git, cwd=repo)
     git("pull", "--no-edit", "--allow-unrelated-histories", "overleaf", "main", cwd=repo)
@@ -157,4 +160,4 @@ def test_every_topic_is_shown_and_every_command_of_the_guide_exists(git, home):
 def test_no_command_and_doctor(git, home, paper):
     assert "guide start" in git("coleaf").stdout
     out = git("coleaf", "doctor", ok=None).stdout
-    assert "login: " + str(home) in out and "skipFetchAll true" in out
+    assert "login: " + str(home) in out and "remote origin: project" in out

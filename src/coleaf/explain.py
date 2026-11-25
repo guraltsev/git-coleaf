@@ -62,6 +62,8 @@ def status_of(name, project):
     branch = repo.text("symbolic-ref", "--quiet", "--short", "HEAD", check=False)
     head, theirs = repo.commit_of("HEAD"), repo.commit_of(f"refs/remotes/{name}/main")
     lines = [f"Remote {name}: https://www.overleaf.com/project/{project}  (id {project})"]
+    if not excludes.file_of(name).is_file():
+        return [*lines, "It has no exclude file, so it does not work yet.", *excludes.how_to_make(name).splitlines()]
     if theirs is None:
         return [*lines, "Nothing has been downloaded yet.", f"Next: git pull {name} main"]
     when = logged_time(name)
@@ -150,6 +152,8 @@ def doctor():
             result.append((False, f"{path} belongs to no remote (renamed or removed?); rename its folder or delete it"))
         for name, project in repo.remotes().items():
             result.append((True, f"remote {name}: project {project}"))
+            if not excludes.file_of(name).is_file():
+                result.append((False, f"remote {name}: no exclude file; run git coleaf exclude --remote {name}"))
             if repo.text("config", f"remote.{name}.skipFetchAll", check=False) != "true":
                 result.append(
                     (

@@ -2,6 +2,7 @@
 
     cd my-repository
     git coleaf init "My paper"       # adds the remote "overleaf"; your files and other remotes stay
+    git coleaf exclude --suggested   # which tracked files Overleaf does not get; or --blank
     git fetch overleaf
 
 What next depends on what the two have in common:

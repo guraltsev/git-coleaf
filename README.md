@@ -3,8 +3,9 @@
 An [Overleaf](https://www.overleaf.com) project as an ordinary git remote. If you know git, you know how to use it:
 
 ```sh
-git clone coleaf::https://www.overleaf.com/project/0123456789abcdef01234567 paper
+git coleaf init https://www.overleaf.com/project/0123456789abcdef01234567 paper
 cd paper
+git coleaf exclude --suggested    # which tracked files Overleaf does not get
 git pull            # what your coauthors changed on Overleaf, as a commit
 git push            # your commits, as files on Overleaf
 ```
@@ -33,6 +34,7 @@ Once per project:
 ```sh
 git coleaf init "My paper" paper     # name, address or id of the project; makes the folder "paper"
 cd paper
+git coleaf exclude --suggested       # which tracked files Overleaf does not get; or --blank
 git pull                             # download
 ```
 
@@ -88,8 +90,8 @@ git coleaf init PROJECT [FOLDER]     # PROJECT: its address, id or name
 
 makes a git repository if there is none, adds the remote `overleaf` and sets it up: `git push overleaf` sends the current
 branch, tags are left out, `git pull` merges unless you chose otherwise, and commands that fetch from all remotes (as
-editors do in the background) skip it. `git clone` and `git remote add overleaf coleaf::ADDRESS` work as well, without
-these settings.
+editors do in the background) skip it. After `git remote add NAME coleaf::ADDRESS`, run `git coleaf exclude --remote NAME --suggested` (or `--blank`);
+the other settings are then missing. `git clone` is refused, as it cannot know what to hold back.
 
 **A repository that has files already.** If a commit has exactly the files of the project (but for those held back), it is recognised and you can
 pull and push at once. If you know the commit the project was made from, say so before the first fetch: `git coleaf base
@@ -112,9 +114,9 @@ ignored by `.gitignore`, `.git/info/exclude` or your global ignore file; then it
 
 **Files for other remotes only.** To track a file without Overleaf getting it, put it into
 `.git/info/exclude-remote-branch/overleaf/main/exclude` (`<remote>/<branch>/exclude`, with `.gitignore` syntax). Such
-files are neither sent, nor downloaded, nor deleted on either side; GitHub and other remotes get them as usual. `git
-coleaf init` writes a first list, and `git coleaf status` shows what is held back. The list is in this clone only: make
-the same one on your other computers.
+files are neither sent, nor downloaded, nor deleted on either side; GitHub and other remotes get them as usual. `git coleaf status` shows what is held back. **Without this file the
+remote does not work at all**, so that nothing is sent by oversight; it may be blank. It is never made by
+itself: `git coleaf exclude --suggested` or `--blank` makes it, `git coleaf exclude` shows it. The list is in this clone only: make the same one on your other computers.
 
 A push sends only the files that differ, and nothing if one of them was changed on Overleaf in the meantime: git says
 "fetch first". A download is compared with the project's file list, because Overleaf's ZIP silently lacks files that

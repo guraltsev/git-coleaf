@@ -4,6 +4,7 @@
     git coleaf list                           # your projects
     git coleaf init "My paper" paper          # a folder "paper" with a git repository, connected to the project
     cd paper
+    git coleaf exclude --suggested            # which tracked files Overleaf does not get; or --blank for "gets all"
     git pull                                  # download the files
 
 Now edit, then:

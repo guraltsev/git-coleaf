@@ -44,13 +44,13 @@ def relative(remote):
     return f".git/info/exclude-remote-branch/{remote}/{BRANCH}/exclude"
 
 
-def suggest(remote):
-    """Write the suggested list, if the remote has none; return whether it was written."""
+def create(remote, blank):
+    """Write a blank or the suggested list, if the remote has none; return whether it was written."""
     path = file_of(remote)
     if path.exists():
         return False
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(SUGGESTED.format(name=remote, branch=BRANCH), encoding="utf-8", newline="\n")
+    path.write_text("" if blank else SUGGESTED.format(name=remote, branch=BRANCH), encoding="utf-8", newline="\n")
     return True
 
 
@@ -68,6 +68,39 @@ def orphans():
     names = (repo.text("remote") or "").split()
     files = sorted(path for path in folder().rglob("exclude") if path.is_file())
     return [path for path in files if not any(path.is_relative_to(folder() / name) for name in names)]
+
+
+def how_to_make(remote):
+    """Return the two commands that make the file, for messages."""
+    option = "" if remote == "overleaf" else f" --remote {remote}"
+    return (
+        f"Make it with one of:\n  git coleaf exclude{option} --suggested   (holds back AGENTS.md, .gitignore and the like)"
+        f"\n  git coleaf exclude{option} --blank       (every tracked file is sent)"
+    )
+
+
+def require(remote, project):
+    """Raise unless the remote has an exclude file, which may be blank. Without one, a push could send anything.
+
+    `remote` is its name, or an address; then one of the remotes that are this project must have the file.
+    """
+    if remote not in repo.remotes():
+        if files_for(project):
+            return
+        raise repo.RepoError(
+            "no remote of this repository is that project with an exclude file, which says what Overleaf does not get. "
+            "Register it first: git coleaf init PROJECT"
+        )
+    if file_of(remote).is_file():
+        return
+    lost = ", ".join(str(path.relative_to(folder())) for path in orphans())
+    raise repo.RepoError(
+        f"the remote {remote} has no exclude file (it may be blank):\n  {relative(remote)}\n"
+        "It says which files Overleaf does not get; without it nothing is sent or downloaded.\n"
+        + how_to_make(remote)
+        + ("" if repo.commit_of("HEAD") else f"\n(Not with git clone: git coleaf init {project} FOLDER)")
+        + (f"\nOr, if the remote was renamed, rename the folder of: {lost}" if lost else "")
+    )
 
 
 def matching(paths, files):

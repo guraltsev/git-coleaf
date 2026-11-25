@@ -13,6 +13,7 @@ from coleaf.client import OverleafError
 @pytest.mark.parametrize("given", [PROJECT, "https://www.overleaf.com/project/" + PROJECT, "Paper"])
 def test_init_makes_a_repository(git, fake, tmp_path, given):
     git("coleaf", "init", given, "new", cwd=tmp_path)
+    git("coleaf", "exclude", "--suggested", cwd=tmp_path / "new")
     git("pull", cwd=tmp_path / "new")
     assert (tmp_path / "new/main.tex").exists()
     (tmp_path / "new/main.tex").write_text("x\n")

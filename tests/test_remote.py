@@ -26,7 +26,13 @@ def count(git, what="HEAD", **kwargs):
     return int(git("rev-list", "--count", what, **kwargs).stdout)
 
 
-def test_clone(git, paper):
+def blank(folder, remote="overleaf"):
+    path = folder / ".git/info/exclude-remote-branch" / remote / "main/exclude"
+    path.parent.mkdir(parents=True)
+    path.write_text("")
+
+
+def test_the_first_pull(git, paper):
     assert (paper / "main.tex").read_bytes() == b"one\n\ntwo\n\nthree\n"
     assert (paper / "fig/a.png").read_bytes() == b"\x89PNG\r\n"
     assert git("status", "-sb").stdout == "## main...origin/main\n"
@@ -206,6 +212,7 @@ def test_an_existing_repository(git, fake, tmp_path):
     git("init", "-q", "-b", "main", str(repo), cwd=tmp_path)
     commit(git, repo, "mine.tex", b"m\n")
     git("remote", "add", "overleaf", URL, cwd=repo)
+    blank(repo)
     git("fetch", "overleaf", cwd=repo)
     assert "unrelated histories" in git("merge", "overleaf/main", cwd=repo, ok=False).stderr
     git("pull", "--no-edit", "--allow-unrelated-histories", "overleaf", "main", cwd=repo)
@@ -221,6 +228,7 @@ def test_a_repository_the_project_was_made_from(git, fake, tmp_path):
     same = git("rev-parse", "HEAD", cwd=repo).stdout
     commit(git, repo, "later.tex", b"l\n")
     git("remote", "add", "overleaf", URL, cwd=repo)
+    blank(repo)
     git("fetch", "overleaf", cwd=repo)
     assert git("rev-parse", "overleaf/main", cwd=repo).stdout == same  # recognised by its files
     git("push", "overleaf", "main", cwd=repo)
@@ -232,6 +240,7 @@ def test_git_coleaf_base(git, fake, tmp_path):
     git("init", "-q", "-b", "main", str(repo), cwd=tmp_path)
     commit(git, repo, "main.tex", b"one\n\ntwo\n\nthree\n")
     git("coleaf", "init", PROJECT, cwd=repo)
+    git("coleaf", "exclude", "--blank", cwd=repo)
     git("coleaf", "base", "HEAD", cwd=repo)
     git("pull", "overleaf", "main", cwd=repo)
     assert (repo / "fig/a.png").exists() and count(git, cwd=repo) == 2
@@ -239,12 +248,14 @@ def test_git_coleaf_base(git, fake, tmp_path):
 
 def test_two_computers_with_a_common_origin(git, fake, paper, tmp_path):
     git("remote", "rename", "origin", "overleaf")
+    blank(paper)
     git("init", "-q", "--bare", "-b", "main", "hub.git", cwd=tmp_path)
     git("remote", "add", "hub", str(tmp_path / "hub.git"))
     git("push", "-q", "hub", "main")
     git("clone", "-q", "hub.git", "other", cwd=tmp_path)
     other = tmp_path / "other"
     git("remote", "add", "overleaf", URL, cwd=other)
+    blank(other)
     git("fetch", "overleaf", cwd=other)
     commit(git, paper, "main.tex", b"from the first\n")
     git("push", "overleaf", "main")
