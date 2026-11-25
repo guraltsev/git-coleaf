@@ -12,4 +12,5 @@ What next depends on what the two have in common:
 - **Neither**: `git pull --allow-unrelated-histories overleaf main`. Nothing is deleted on either side; files that
   differ are conflicts.
 
-Then look at `git push --dry-run overleaf`: **every tracked file will be on Overleaf** (`git coleaf guide ignoring`).
+Then look at `git push --dry-run overleaf`: **every tracked file will be on Overleaf** that you do
+not hold back (`git coleaf guide ignoring`).

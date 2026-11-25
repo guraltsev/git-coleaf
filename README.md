@@ -91,7 +91,7 @@ branch, tags are left out, `git pull` merges unless you chose otherwise, and com
 editors do in the background) skip it. `git clone` and `git remote add overleaf coleaf::ADDRESS` work as well, without
 these settings.
 
-**A repository that has files already.** If a commit has exactly the files of the project, it is recognised and you can
+**A repository that has files already.** If a commit has exactly the files of the project (but for those held back), it is recognised and you can
 pull and push at once. If you know the commit the project was made from, say so before the first fetch: `git coleaf base
 COMMIT`. Otherwise git knows of no common past: `git pull --allow-unrelated-histories overleaf main` joins the two,
 deletes nothing, and shows each file that differs as a conflict.
@@ -107,9 +107,14 @@ deletes nothing, and shows each file that differs as a conflict.
 | `push --force` | Replaces what is on Overleaf. What was there stays in `git reflog show refs/coleaf/PROJECT-ID`. |
 | Several computers | If they share another remote, fetch from that one first; pushes from the other computer are then recognised. |
 
-**Every tracked file is sent, no untracked one ever is.** A file that coauthors add on Overleaf becomes tracked, unless
-it is ignored by a `.gitignore` of the project, `.git/info/exclude` or your global ignore file; then it stays on
-Overleaf, untouched. To keep a file of yours off Overleaf, do not track it on the branch you push.
+**Tracked files are sent, untracked ones never are.** A file that coauthors add on Overleaf becomes tracked, unless it is
+ignored by `.gitignore`, `.git/info/exclude` or your global ignore file; then it stays on Overleaf, untouched.
+
+**Files for other remotes only.** To track a file without Overleaf getting it, put it into
+`.git/info/exclude-remote-branch/overleaf/main/exclude` (`<remote>/<branch>/exclude`, with `.gitignore` syntax). Such
+files are neither sent, nor downloaded, nor deleted on either side; GitHub and other remotes get them as usual. `git
+coleaf init` writes a first list, and `git coleaf status` shows what is held back. The list is in this clone only: make
+the same one on your other computers.
 
 A push sends only the files that differ, and nothing if one of them was changed on Overleaf in the meantime: git says
 "fetch first". A download is compared with the project's file list, because Overleaf's ZIP silently lacks files that
@@ -140,6 +145,7 @@ addresses. The last known state of a project is the commit `refs/coleaf/PROJECT-
 | --- | --- |
 | `helper.py` | the conversation with git |
 | `repo.py` | files to commits and back |
+| `excludes.py` | files held back from a remote |
 | `project.py` | complete snapshots, careful uploads |
 | `client.py` | Overleaf's undocumented interface, and nothing else knows it |
 | `logins.py`, `account.py`, `window.py`, `keepalive.py` | logging in |

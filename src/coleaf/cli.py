@@ -1,13 +1,14 @@
 """`git coleaf`: what git has no command for. Fetching and pushing are git's own commands."""
 
 import argparse
+import os
 import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
-from coleaf import __version__, explain, keepalive, logins, repo
+from coleaf import __version__, excludes, explain, keepalive, logins, repo
 from coleaf.account import connect, is_valid
 from coleaf.client import NotLoggedIn, OverleafError
 
@@ -73,6 +74,8 @@ def command_init(args):
         settings[f"branch.{branch}.rebase"] = "false"
     for key, value in settings.items():
         run_git("config", key, value, cwd=folder)
+    if suggest_excludes(folder, name):
+        print(f"Files held back from {name}, also tracked ones, are listed in\n  {excludes.relative(name)}")
     print(f"Added the remote {name}. Nothing has been sent or downloaded yet.")
     if inside:
         print("Next: git coleaf guide existing")
@@ -101,6 +104,16 @@ def command_doctor(_args):
         print(f"{'ok' if ok else 'PROBLEM':<8} {line}")
     if not all(ok for ok, _ in result):
         raise Failure("There are problems (above).")
+
+
+def suggest_excludes(folder, name):
+    """Write the suggested exclude file of the remote."""
+    here = Path.cwd()
+    os.chdir(folder)
+    try:
+        return excludes.suggest(name)
+    finally:
+        os.chdir(here)
 
 
 def project_of_remote(name):
