@@ -7,7 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from coleaf import __version__, keepalive, logins, repo
+from coleaf import __version__, explain, keepalive, logins, repo
 from coleaf.account import connect, is_valid
 from coleaf.client import NotLoggedIn, OverleafError
 
@@ -67,14 +67,40 @@ def command_init(args):
     )
     if upstream.returncode != 0 and not inside:
         settings.update({f"branch.{branch}.remote": name, f"branch.{branch}.merge": "refs/heads/main"})
+    # Without this, `git pull` refuses to run when both sides have changed, until one has chosen how to join them.
+    chosen = subprocess.run(["git", "config", "pull.rebase"], cwd=folder, capture_output=True, check=False)
+    if chosen.returncode != 0:
+        settings[f"branch.{branch}.rebase"] = "false"
     for key, value in settings.items():
         run_git("config", key, value, cwd=folder)
-    print(f"Added the remote {name}. Next: git pull {name} main")
+    print(f"Added the remote {name}. Nothing has been sent or downloaded yet.")
     if inside:
-        print(
-            "If both sides already have files: git pull --no-rebase --allow-unrelated-histories "
-            f"{name} main\nor, if you know the commit the project was made from: git coleaf base COMMIT"
-        )
+        print("Next: git coleaf guide existing")
+    else:
+        print(f"Next: cd {folder}, then git pull" if folder != Path() else "Next: git pull")
+        print("New to this? git coleaf guide daily")
+
+
+def command_guide(args):
+    """Print the guide."""
+    found = explain.guide(args.topic)
+    if found is None:
+        raise Failure(f"There is no topic {args.topic!r}. Topics: {', '.join(explain.topics())}", 2)
+    print(found)
+
+
+def command_status(_args):
+    """Say where this repository and Overleaf stand."""
+    print("\n".join(explain.status()))
+
+
+def command_doctor(_args):
+    """Check the installation, the login and the settings."""
+    result = explain.doctor()
+    for ok, line in result:
+        print(f"{'ok' if ok else 'PROBLEM':<8} {line}")
+    if not all(ok for ok, _ in result):
+        raise Failure("There are problems (above).")
 
 
 def project_of_remote(name):
@@ -178,7 +204,14 @@ def build_parser():
         epilog="git-coleaf install (from the checkout) puts the programs on PATH; git-coleaf uninstall removes them.",
     )
     parser.add_argument("--version", action="version", version=f"git-coleaf {__version__}")
-    sub = parser.add_subparsers(dest="command", required=True)
+    sub = parser.add_subparsers(dest="command", metavar="COMMAND")
+    guide = sub.add_parser("guide", help="learn: start, daily, conflicts, ... (without a topic: the list)")
+    guide.add_argument("topic", nargs="?")
+    guide.set_defaults(run=command_guide)
+    sub.add_parser("status", help="say in words where you and Overleaf stand, and the next step").set_defaults(
+        run=command_status
+    )
+    sub.add_parser("doctor", help="check the installation, the login and the settings").set_defaults(run=command_doctor)
     init = sub.add_parser("init", help="register a project as a remote (makes a repository if there is none)")
     init.add_argument("project", help="its address, id or name")
     init.add_argument("folder", nargs="?", default=".", help="default: the current one")
@@ -189,6 +222,9 @@ def build_parser():
     base.add_argument("--remote", default="overleaf", metavar="NAME")
     base.add_argument("--force", action="store_true")
     base.set_defaults(run=command_base)
+    helper = sub.add_parser("help", help="this help, or that of a command")
+    helper.add_argument("topic", nargs="?", metavar="COMMAND")
+    helper.set_defaults(run=lambda args: build_parser().parse_args([args.topic, "-h"] if args.topic else ["-h"]))
     sub.add_parser("list", help="list your projects").set_defaults(run=command_list)
     login = sub.add_parser("login", help="log in to Overleaf")
     login.add_argument("--new", action="store_true", help="also if the login is still valid")
@@ -204,7 +240,12 @@ def build_parser():
 
 
 def main(argv):
-    args = build_parser().parse_args(argv[1:])
+    parser = build_parser()
+    args = parser.parse_args(argv[1:])
+    if args.command is None:
+        parser.print_help()
+        print("\nNew here? git coleaf guide start")
+        return 0
     try:
         args.run(args)
     except Failure as exc:
