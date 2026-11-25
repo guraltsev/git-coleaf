@@ -1,0 +1,115 @@
+# git-coleaf
+
+An [Overleaf](https://www.overleaf.com) project as an ordinary git remote. There is nothing to learn but git:
+
+```sh
+git clone coleaf::https://www.overleaf.com/project/0123456789abcdef01234567 paper
+cd paper
+git pull            # what your coauthors changed on Overleaf, as a commit
+git push            # your commits, as files on Overleaf
+```
+
+Merging, conflicts, rebasing, `status`, `log` and `diff` are git's own. It needs git and Python; not a paid account.
+
+**Read the [disclaimer](#disclaimer) first.** It has been tested only against an imitation of Overleaf's server, not yet
+against overleaf.com, and not on Windows or macOS.
+
+## Install
+
+From the checkout:
+
+```sh
+./git-coleaf install      # makes .venv, puts git-coleaf and git-remote-coleaf into ~/.local/bin; asks first
+git coleaf login          # a small window with Overleaf's login page
+```
+
+It uses [uv](https://docs.astral.sh/uv/) if there is one; otherwise your Python must be 3.11 to 3.14. `git-coleaf
+uninstall` removes both again.
+
+## Register a project
+
+```sh
+git coleaf init PROJECT [FOLDER]     # PROJECT: its address, id or name
+```
+
+makes a git repository if there is none, adds the remote `overleaf` and sets it up: `git push overleaf` sends the current
+branch, tags are left out, and commands that fetch from all remotes (as editors do in the background) skip it. `git
+clone` and `git remote add overleaf coleaf::ADDRESS` work as well, without these settings.
+
+**A repository that has files already.** If a commit has exactly the files of the project, it is recognised and you can
+pull and push at once. If you know the commit the project was made from, say so before the first fetch: `git coleaf base
+COMMIT`. Otherwise git knows of no common past: `git pull --allow-unrelated-histories overleaf main` joins the two,
+deletes nothing, and shows each file that differs as a conflict.
+
+## What the remote can do
+
+| | |
+| --- | --- |
+| Branches | Only `main`. Any local branch can be pushed to it: `git push overleaf topic:main`. |
+| Tags | None. |
+| History | Overleaf has only files. What changed there between two fetches is one commit, "Changes on Overleaf". Pushed commits stay your commits. |
+| `push --dry-run` | Lists the files that would be sent and deleted. |
+| `push --force` | Replaces what is on Overleaf. What was there stays in `git reflog show refs/coleaf/PROJECT-ID`. |
+| Several computers | If they share another remote, fetch from that one first; pushes from the other computer are then recognised. |
+
+**Every tracked file is sent, no untracked one ever is.** A file that coauthors add on Overleaf becomes tracked, unless
+it is ignored by a `.gitignore` of the project, `.git/info/exclude` or your global ignore file; then it stays on
+Overleaf, untouched. To keep a file of yours off Overleaf, do not track it on the branch you push.
+
+A push sends only the files that differ, and nothing if one of them was changed on Overleaf in the meantime: git says
+"fetch first". A download is compared with the project's file list, because Overleaf's ZIP silently lacks files that
+Overleaf failed to read. If an upload breaks off, pull and push again.
+
+Limits: no symbolic links, submodules, Git LFS files, files over 50 MB, or names that Overleaf refuses. Overleaf stores
+text with LF line ends and in UTF-8; the next pull brings such changes. A renamed file is a new one to Overleaf (its
+comments stay with the old one), and emptied folders remain there. Between the last check and the upload, some seconds
+pass in which somebody can still type into a file you send; that is then only in the project's history on Overleaf.
+
+## Logins
+
+`git coleaf login` stores the session cookie, not your password, in a file that only you can read: in
+`~/.local/state/git-coleaf/` (Windows: `%LOCALAPPDATA%`, macOS: `~/Library/Application Support`). With `--local`, for a
+second account, it is in `.git/git-coleaf/` and used by that repository only. `git coleaf logout [--local]` removes it.
+
+`git coleaf keepalive on [--time HH:MM]` keeps the login from expiring while you work with Overleaf, with a systemd user
+timer (Windows: Task Scheduler). It loads the project list at most once a day, and tries again twice at most if that
+fails. It makes no request for a login that you used in the last 20 hours, that you have not used for two weeks, or that
+has expired. `git coleaf keepalive status` shows it, `off` removes it.
+
+## How it works
+
+`git-remote-coleaf` is a [remote helper](https://git-scm.com/docs/gitremote-helpers): git runs it for `coleaf::`
+addresses. The last known state of a project is the commit `refs/coleaf/PROJECT-ID`.
+
+| File in `src/coleaf` | |
+| --- | --- |
+| `helper.py` | the conversation with git |
+| `repo.py` | files to commits and back |
+| `project.py` | complete snapshots, careful uploads |
+| `client.py` | Overleaf's undocumented interface, and nothing else knows it |
+| `logins.py`, `account.py`, `window.py`, `keepalive.py` | logging in |
+| `cli.py`, `boot.py` | `git coleaf`, and starting from the checkout |
+
+Tests: `python -m pytest` (real git and the real helper, against `tests/fake_overleaf.py`).
+
+## Disclaimer
+
+**You are responsible for how you use this program.** That includes whether your use is allowed by Overleaf's
+[terms](https://www.overleaf.com/legal), by those of your institution if it manages your account, and by the owners of
+the projects you change.
+
+**Overleaf's terms may not allow it.** The Acceptable Use Policy (read on 25 November 2026, dated 5 May 2026) restricts
+automated access, access "by any means other than our publicly supported interfaces", and use that is not "consistent
+with normal, manual human interaction". This program is automated and uses interfaces that Overleaf neither documents
+nor supports; `keepalive` sends requests while you are away. Overleaf may limit or close an account, and may change these
+interfaces at any time. Read the current terms and decide before you log in. Nothing here is legal advice.
+
+**Your work.** The program uploads, replaces and deletes files in projects that you may share with others. Keep backups.
+The authors and maintainers accept no responsibility for lost work, blocked accounts or other consequences.
+
+This project is not affiliated with or endorsed by Overleaf. Overleaf is a trademark of its owner.
+
+## Credits
+
+The access to Overleaf is based on [overleaf-sync](https://github.com/moritzgloeckl/overleaf-sync) by Moritz Glöckl and
+its contributors. Written with the help of an LLM (Claude). [MIT License](LICENSE).

@@ -1,0 +1,118 @@
+"""Starting the programs from the checkout: its environment .venv, install and uninstall. Standard library only."""
+
+import os
+import shlex
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+WINDOWS = os.name == "nt"
+VENV_PYTHON = ROOT / ".venv" / ("Scripts/python.exe" if WINDOWS else "bin/python")
+SUPPORTED = ((3, 11), (3, 14))  # PySide6 has no wheels for other versions
+PROGRAMS = {"git-coleaf": ROOT / "git-coleaf", "git-remote-coleaf": ROOT / "bin" / "git-remote-coleaf"}
+MARK = "git-coleaf shim"
+
+
+def fail(message):
+    sys.exit("git-coleaf: " + message)
+
+
+def in_environment(script):
+    """Run the script again with the Python of .venv, if there is one and this is not it."""
+    if not VENV_PYTHON.is_file() or os.environ.get("COLEAF_IN_VENV") == "1":
+        os.environ.pop("COLEAF_IN_VENV", None)
+        return
+    environment = {**os.environ, "COLEAF_IN_VENV": "1"}
+    command = [str(VENV_PYTHON), str(script), *sys.argv[1:]]
+    if WINDOWS:
+        sys.exit(subprocess.run(command, env=environment, check=False).returncode)
+    os.execve(command[0], command, environment)
+
+
+def start(script, module):
+    """Run `coleaf.<module>.main`."""
+    in_environment(script)
+    try:
+        import importlib
+
+        main = importlib.import_module("coleaf." + module).main
+    except ImportError as exc:
+        fail(f"{exc}. Run: {ROOT / 'git-coleaf'} install")
+    sys.exit(main(sys.argv))
+
+
+def is_ours(path, target):
+    if path.is_symlink():
+        return path.resolve() == target
+    return path.is_file() and MARK in path.read_text(encoding="utf-8", errors="replace")
+
+
+def links():
+    """Return (file in the PATH folder, program) pairs."""
+    folder = Path.home() / ".local" / "bin"
+    pairs = [(folder / name, target) for name, target in PROGRAMS.items()]
+    if WINDOWS:
+        pairs += [(folder / (name + ".cmd"), target) for name, target in PROGRAMS.items()]
+    return pairs
+
+
+def environment_commands():
+    requirements = str(ROOT / "requirements.txt")
+    venv = str(ROOT / ".venv")
+    if shutil.which("uv"):
+        return [
+            ["uv", "venv", "--clear", "--python", f"3.{SUPPORTED[1][1]}", venv],
+            ["uv", "pip", "install", "--python", str(VENV_PYTHON), "-r", requirements],
+        ]
+    if not SUPPORTED[0] <= sys.version_info[:2] <= SUPPORTED[1]:
+        fail(f"needs Python 3.{SUPPORTED[0][1]} to 3.{SUPPORTED[1][1]}, or uv, which brings its own.")
+    return [
+        [sys.executable, "-m", "venv", "--clear", venv],
+        [str(VENV_PYTHON), "-m", "pip", "install", "-r", requirements],
+    ]
+
+
+def install(yes):
+    for path, target in links():
+        if os.path.lexists(path) and not is_ours(path, target):
+            fail(f"{path} exists and is not ours; remove it first.")
+    commands = environment_commands()
+    print("This will run (PySide6, for the login window, has some 600 MB):")
+    for command in commands:
+        print("  " + subprocess.list2cmdline(command))
+    print("and put git-coleaf and git-remote-coleaf into", links()[0][0].parent)
+    if not yes:
+        try:
+            answer = input("Go ahead? [y/N] ")
+        except EOFError:
+            answer = ""
+        if answer.strip().lower() not in ("y", "yes"):
+            fail("nothing was changed.")
+    for command in commands:
+        if subprocess.run(command, check=False).returncode != 0:
+            fail("that command failed; run install again.")
+    for path, target in links():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.unlink(missing_ok=True)
+        if not WINDOWS:
+            path.symlink_to(target)
+        elif path.suffix == ".cmd":
+            path.write_text(f'@rem {MARK}\n@"{VENV_PYTHON}" "{target}" %*\n', encoding="utf-8")
+        else:  # git for Windows runs this with its sh
+            words = f"{shlex.quote(VENV_PYTHON.as_posix())} {shlex.quote(target.as_posix())}"
+            path.write_text(f'#!/bin/sh\n# {MARK}\nexec {words} "$@"\n', encoding="utf-8", newline="\n")
+    if str(links()[0][0].parent) not in os.environ.get("PATH", "").split(os.pathsep):
+        print(f"Note: {links()[0][0].parent} is not on PATH.")
+    print("Installed. Next: git coleaf login")
+
+
+def uninstall():
+    for path, target in links():
+        if os.path.lexists(path) and is_ours(path, target):
+            path.unlink()
+            print("removed", path)
+    if (ROOT / ".venv").is_dir():
+        shutil.rmtree(ROOT / ".venv")
+        print("removed", ROOT / ".venv")
