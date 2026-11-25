@@ -80,8 +80,8 @@ git coleaf doctor          # checks the installation, the login and the settings
 git coleaf help            # the commands (git itself takes --help)
 ```
 
-While it works, the program says what it does: that it asks Overleaf, which files changed there, and which files it
-sends or deletes. `git push -q` is quiet.
+While it works, the program says what it does: what it downloads, what changed on Overleaf (or that nothing did), which
+files it sends or deletes, and that it is waiting or trying again. `git push -q` is quiet.
 
 ## Register a project
 
