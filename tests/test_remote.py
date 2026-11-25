@@ -87,13 +87,10 @@ def test_somebody_edits_while_we_push(git, fake, paper):
     hook = paper / ".git/hooks/pre-push"
     hook.write_text("#!/bin/sh\nsleep 0.3\n")
     hook.chmod(0o755)
-    downloads = []
 
     def edit(method, path):
-        if path.endswith("/download/zip"):
-            downloads.append(path)
-            if len(downloads) == 2:
-                fake.files["main.tex"] = b"theirs\n"
+        if path.startswith("/socket.io"):  # the second look, after the hook
+            fake.files["main.tex"] = b"theirs\n"
 
     fake.on_request = edit
     refused = git("push", ok=False)
@@ -284,7 +281,7 @@ def test_failures_change_nothing(git, fake, paper):
 
 def test_temporary_failures_and_the_csrf_token(git, fake, paper):
     commit(git, paper, "main.tex", b"mine\n")
-    fake.fail_next = [503, 429]
+    fake.fail_next = [503, 503, 429]  # the first one: the version, which is asked for once
     out = git("push").stderr
     assert "HTTP 503; trying again" in out and "(try 3 of 4)" in out and "upload main.tex (1 of 1, 5 bytes)" in out
     assert fake.files["main.tex"] == b"mine\n"
