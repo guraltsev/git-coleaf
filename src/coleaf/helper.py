@@ -23,14 +23,15 @@ def say(message):
 
 
 @contextlib.contextmanager
-def patience(note, every=5.0):
+def patience(note, state=lambda: "", every=5.0):
     """Say every few seconds that this still goes on."""
     done = threading.Event()
 
     def speak():
         start = time.monotonic()
         while not done.wait(every):
-            note(f"... still waiting for Overleaf ({time.monotonic() - start:.0f} s; Ctrl-C stops, nothing is lost)")
+            parts = [f"{time.monotonic() - start:.0f} s", state(), "Ctrl-C stops, nothing is lost"]
+            note(f"... still waiting for Overleaf ({'; '.join(filter(None, parts))})")
 
     thread = threading.Thread(target=speak, daemon=True)
     thread.start()
@@ -62,7 +63,7 @@ class Helper:
     def snapshot(self):
         self.client = self.client or connect()
         self.client.note = self.note
-        with patience(self.note):
+        with patience(self.note, lambda: self.client.state):
             return project_.snapshot(self.client, self.project)
 
     def run(self):
@@ -179,7 +180,7 @@ class Helper:
                     say(f"would {word} {path}")
             return
         if not plan.empty:
-            with patience(self.note):
+            with patience(self.note, lambda: self.client.state):
                 project_.apply_plan(
                     self.client,
                     self.project,

@@ -37,6 +37,7 @@ class Client:
         self._csrf = csrf
         self._save = save
         self.note = lambda message: None  # told what takes time
+        self.state = ""  # what the current request waits for
         self._cookie = cookie
         self._session = reqs.Session()
         self._session.headers.update({"User-Agent": f"Mozilla/5.0 (compatible; git-coleaf/{__version__})"})
@@ -81,7 +82,9 @@ class Client:
             kwargs.setdefault("timeout", TIMEOUT)
             extra = {"files": files()} if files else {}
             try:
-                response = self._session.request(method, url, **kwargs, **extra)
+                self.state = "no answer yet"
+                response = self._session.request(method, url, stream=True, **kwargs, **extra)
+                self._receive(response)
             except (reqs.ConnectionError, reqs.Timeout, reqs.exceptions.ChunkedEncodingError) as exc:
                 if attempt >= ATTEMPTS:
                     raise OverleafError(f"Overleaf cannot be reached: {exc}") from exc
@@ -106,6 +109,17 @@ class Client:
                     f"{method} {urlparse(url).path} failed: HTTP {response.status_code}{self._error_text(response)}"
                 )
             return response
+
+    def _receive(self, response):
+        """Read the answer, and keep `state` up to date while it arrives."""
+        chunks, received = [], 0
+        self.state = "answered, no data yet"
+        for chunk in response.iter_content(65536):
+            chunks.append(chunk)
+            received += len(chunk)
+            self.state = f"{received / 1e6:.1f} MB received"
+        response._content = b"".join(chunks)  # what requests itself does, without telling anybody
+        self.state = ""
 
     def _pause(self, attempt, why, retry_after=None):
         """Wait before the next try: what the server asks for, else longer each time."""
