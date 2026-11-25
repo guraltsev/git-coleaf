@@ -28,6 +28,40 @@ It needs Python 3.11 or later with `requests` and `beautifulsoup4`. If your Pyth
 python3-requests python3-beautifulsoup4`), it uses those; otherwise `install` puts them into `.venv` in the checkout, with
 [uv](https://docs.astral.sh/uv/) if there is one. `git-coleaf uninstall` removes everything again.
 
+The programs run from the checkout, so what is checked out is what you use. `install` therefore first asks the checkout's
+upstream (`git fetch`, 30 seconds at most, never a password prompt; it changes no files) and, after installing, says when
+there are newer commits, with their subjects:
+
+```text
+$ ./git-coleaf install --yes
+...
+Installed. Next: git coleaf login
+warning: origin/main has 2 newer commit(s), not in use yet:
+  Skip the download when nothing has changed on Overleaf
+  Say whether a slow download is arriving, and how much
+to pull and install them: /home/me/src/git-coleaf/git-coleaf install --ff
+```
+
+To update, pull and install in one step:
+
+```sh
+./git-coleaf install --ff          # fast-forwards the checkout, then installs the pulled version; asks first
+./git-coleaf install --ff --yes    # without asking
+```
+
+The install then runs with the pulled code, so new requirements or programs come from the new version. `--ff` only ever
+fast-forwards. When that is not possible it says what to solve, and changes nothing (neither the checkout nor what is
+installed):
+
+| `--ff` says | Do |
+| --- | --- |
+| local changes in the checkout are in the way | commit, stash or undo them (`git stash`), then run it again |
+| the checkout has commit(s) of its own | `git rebase` (or `git merge`) in the checkout, then run it again |
+| could not ask upstream | check the network or the remote; without `--ff` it installs the checkout as it is |
+| no upstream, or not a git repository | nothing to pull from: install without `--ff` |
+
+Without `--ff`, uncommitted changes in the checkout are mentioned too, as they are in use. `./git-coleaf install --help` shows the options.
+
 ## The common workflow
 
 Once per project:
@@ -164,6 +198,7 @@ addresses. The last known state of a project is the commit `refs/coleaf/PROJECT-
 | `logins.py`, `account.py`, `keepalive.py` | logging in |
 | `explain.py` | the guide, `status`, `doctor` |
 | `cli.py`, `boot.py` | `git coleaf`, and starting from the checkout |
+| `upstream.py` | whether the checkout is behind its upstream, and `install --ff`; shared with other programs, change it there too |
 
 Tests: `python -m pytest` (real git and the real helper, against `tests/fake_overleaf.py`).
 

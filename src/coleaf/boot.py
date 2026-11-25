@@ -7,11 +7,14 @@ import subprocess
 import sys
 from pathlib import Path
 
+from coleaf import upstream
+
 ROOT = Path(__file__).resolve().parents[2]
 WINDOWS = os.name == "nt"
 VENV_PYTHON = ROOT / ".venv" / ("Scripts/python.exe" if WINDOWS else "bin/python")
 PROGRAMS = {"git-coleaf": ROOT / "git-coleaf", "git-remote-coleaf": ROOT / "bin" / "git-remote-coleaf"}
 MARK = "git-coleaf shim"
+CHECKED = "COLEAF_UPSTREAM_CHECKED"  # for the install that --ff runs with the code it pulled
 
 
 def fail(message):
@@ -81,7 +84,32 @@ def environment_commands():
     ]
 
 
-def install(yes):
+def install(yes, ff=False):
+    """Install from the checkout. Its upstream is asked first: with ff, newer commits are pulled (fast-forward only)
+    and the pulled version installs; without, what is newer is said afterwards."""
+    if os.environ.pop(CHECKED, None) == "1":
+        install_as_it_is(yes)
+        return
+    status = upstream.check(ROOT)
+    if ff:
+        try:
+            pulled = upstream.pull_ff(ROOT, status)
+        except upstream.UpstreamError as exc:
+            print(exc, file=sys.stderr)
+            sys.exit(1)
+        if pulled:
+            print(f"Pulled {status.behind} commit(s) of {status.upstream}; installing that version.", flush=True)
+            command = [sys.executable, str(ROOT / "git-coleaf"), "install", *(["--yes"] if yes else [])]
+            environment = {**os.environ, CHECKED: "1"}
+            if WINDOWS:
+                sys.exit(subprocess.run(command, env=environment, check=False).returncode)
+            os.execve(command[0], command, environment)
+    install_as_it_is(yes)
+    for line in upstream.hint(ROOT, status, str(ROOT / "git-coleaf")):
+        print(line, file=sys.stderr)
+
+
+def install_as_it_is(yes):
     for path, target in links():
         if os.path.lexists(path) and not is_ours(path, target):
             fail(f"{path} exists and is not ours; remove it first.")
