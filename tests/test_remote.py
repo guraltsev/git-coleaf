@@ -307,3 +307,13 @@ def test_odd_names(git, fake, paper):
     assert (paper / "é/ñ.tex").exists()
     commit(git, paper, "bad*.tex", b"x\n")
     assert "does not allow the name" in git("push", ok=False).stderr
+
+
+def test_a_file_that_git_ignores_on_overleaf_and_tracks_here(git, fake, paper):
+    (paper / ".git/info/exclude").write_text("*.aux\n")
+    fake.files["x.aux"] = b"theirs\n"
+    commit(git, paper, "x.aux", b"mine\n")
+    git("fetch")
+    assert "git ignores these files there" in git("push", ok=False).stderr and fake.files["x.aux"] == b"theirs\n"
+    git("push", "--force")
+    assert fake.files["x.aux"] == b"mine\n"
