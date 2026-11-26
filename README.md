@@ -12,8 +12,9 @@ git push            # your commits, as files on Overleaf
 
 Merging, conflicts, rebasing, `status`, `log` and `diff` are git's own. It needs git and Python; not a paid account.
 
-**Read the [disclaimer](#disclaimer) first.** It has been tested only against an imitation of Overleaf's server, not yet
-against overleaf.com, and not on Windows or macOS.
+**Read the [disclaimer](#disclaimer) first.** It is in use with overleaf.com on Linux, and its tests run against an
+imitation of Overleaf's server. It has not been tried on Windows or macOS yet. Overleaf can change its site at any time,
+which can stop it working until it is adapted.
 
 ## Install
 
