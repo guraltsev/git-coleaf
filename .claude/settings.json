@@ -1,0 +1,76 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "agenttools",
+            "args": [
+              "know",
+              "hook",
+              "SessionStart",
+              "--runtime",
+              "claude-code"
+            ],
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "agenttools",
+            "args": [
+              "know",
+              "hook",
+              "UserPromptSubmit",
+              "--runtime",
+              "claude-code"
+            ],
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "agenttools",
+            "args": [
+              "know",
+              "hook",
+              "PreCompact",
+              "--runtime",
+              "claude-code"
+            ],
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "agenttools",
+            "args": [
+              "know",
+              "hook",
+              "SessionEnd",
+              "--runtime",
+              "claude-code"
+            ],
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,26 @@
+#: The style kits of this project (agenttools style; style-kit design 002).
+#: Lines starting with #: are written by agenttools and replaced on every update; your own lines are kept.
+#: kits: the kits asked for (the kits they include come with them); agenttools style add/remove keep it.
+#: Below it, one table per kit holds the settings of that kit's tools ([math], [dev.links], ...): edit them by hand.
+#: The settings of this machine only go in .git/agents/style.d/config.toml (.agents/local/style.d/config.toml without
+#: git), with the same layout; nothing writes that file.
+
+kits = ["python"]
+
+# --- settings of the dev kit (a sample: take a line in to change a default) ---
+# The dev kit's settings: tables of the project's .agents/style.d/config.toml (commands: links, hygiene).
+# A commented sample; every key is optional, and a missing key takes the default shown.
+
+# [dev.links]
+# files = ["README.md", "_docs/**/*.md", "docs/**/*.md"]   # the Markdown files `agenttools style links` reads
+
+# [dev.hygiene]
+# tests = "tests"                                         # the tests folder
+# baseline = "tests/hygiene-baseline.txt"                 # the known violations; it only shrinks (L26)
+
+# --- settings of the python kit (a sample: take a line in to change a default) ---
+# The python kit's settings: a table of the project's .agents/style.d/config.toml (command: hygiene).
+# A commented sample; every key is optional. The tests folder and the baseline are the dev kit's ([dev.hygiene]).
+
+# [python]
+# packages = []   # the project's own top-level packages for H4; empty means those found in src/
