@@ -1,0 +1,161 @@
+#: The settings of the notes (know). Lines starting with #: are written by agenttools and replaced on every update;
+#: your own lines are kept. To change a setting, write its line (key = value) under its #: lines, or copy it into
+#: the file of this machine only: .git/agents/knowledge.d/config.toml (the git folder), or
+#: .agents/local/knowledge.d/config.toml without git. That file has the same layout; nothing writes it.
+
+[brief]
+#: When and how much is injected at the start of a session.
+
+#: Give a brief of the relevant notes at the start of a session.
+#: enabled = true
+
+#: When the brief is given: first_prompt | session_start | both.
+#: trigger = "first_prompt"
+
+#: Give the brief again after the context was compacted.
+#: after_compaction = true
+
+#: The most notes in a brief.
+#: max_items = 5
+
+#: The most tokens a brief may take.
+#: token_budget = 350
+
+#: The most tokens of one note's summary in a brief.
+#: max_summary_tokens = 80
+
+[retrieval]
+#: How notes are ranked.
+
+#: Keyword ranking: bm25.
+#: keyword = "bm25"
+
+#: The embedding model of the semantic ranking.
+#: embedding_model = "BAAI/bge-small-en-v1.5"
+
+#: Rank by meaning as well as by words.
+#: embedding_enabled = true
+
+#: How the two rankings are combined: rrf.
+#: fusion = "rrf"
+
+#: "auto" or a minimum fused score; tune on real data.
+#: min_quality = "auto"
+
+#: A small model picks the relevant notes among the top 20 (needs a grader).
+#: small_model_select = false
+
+[capture]
+#: Automatic capture of notes.
+
+#: Agents may write notes.
+#: agent_write = true
+
+#: The session job proposes notes from the transcript.
+#: session_extract = true
+
+#: The status of proposed notes: candidate | active.
+#: extract_status = "candidate"
+
+[session_job]
+#: The end-of-session job.
+
+#: The hook events that start the session job.
+#: triggers = ["SessionEnd", "PreCompact"]
+
+#: The most bytes of transcript read at once.
+#: chunk_bytes = 33554432
+
+#: The most tokens of the digest the small model gets.
+#: digest_max_tokens = 40000
+
+#: Grade a session only if it read notes or showed signals.
+#: grade_only_if_reads_or_signals = true
+
+[grader]
+#: Which model grades notes.
+
+#: The program that grades: auto | claude | codex | off ("off": no grading; "api" is not supported).
+#: runtime = "auto"
+
+#: The model, resolved per runtime.
+#: model = "small"
+
+#: How long one grading call may take.
+#: timeout_seconds = 300
+
+[storage]
+#: How the notes are saved. Where they are is fixed: .agents/knowledge.d, branch data/knowledge.
+
+#: Commit every change of the notes. Must stay true.
+#: auto_commit = true
+
+#: Push the notes branch. Must stay false (git sitdown pushes it).
+#: auto_push = false
+
+#: How long a command waits for another one that holds the knowledge lock.
+#: lock_timeout_seconds = 10.0
+
+[maintenance]
+#: What the curator may do on its own (each action has its own switch, all off) and its thresholds.
+
+#: The curator may add tags.
+#: auto_add_tags = false
+
+#: The curator may rewrite weak summaries.
+#: auto_rewrite_summary = false
+
+#: The curator may link related notes.
+#: auto_link_related = false
+
+#: The curator may mark notes stale.
+#: auto_mark_stale = false
+
+#: The curator may archive notes of low value.
+#: auto_archive = false
+
+#: The curator may promote candidate notes to active.
+#: auto_promote_candidates = false
+
+#: A finding needs at least this many independent sessions.
+#: minimum_independent_sessions = 5
+
+#: Surfaced often but read in at most this share: a weak summary.
+#: weak_summary_max_read_rate = 0.2
+
+#: Graded used or helpful in at least this share of sessions: useful.
+#: useful_min_share = 0.6
+
+#: Graded misleading or stale in at least this many sessions: repeated.
+#: repeated_min_sessions = 2
+
+#: Read often but useful in at most this share: overbroad.
+#: overbroad_max_useful_share = 0.3
+
+#: Irrelevant, misleading or stale in this share: low value.
+#: archive_min_false_positive_share = 0.8
+
+#: A candidate this old with no grade at all is reported.
+#: candidate_idle_days = 60
+
+#: One curator run changes at most this many notes.
+#: max_notes_per_run = 5
+
+[experiment]
+#: The holdout experiment.
+
+#: The share of sessions that get no brief (0 = off).
+#: holdout_fraction = 0.0
+
+[privacy]
+#: What is stored and how secrets are handled.
+
+#: Store an excerpt of the prompt in events.
+#: store_prompt_excerpt = false
+
+#: Redact secrets from notes before they are saved.
+#: redact_secrets = true
+
+[pricing]
+#: Empty: the report compares in tokens. For a USD estimate add one table per model name as the transcripts
+#: show it: [pricing."<model>"] with input, output, cache_read, cache_write (USD per million tokens).
