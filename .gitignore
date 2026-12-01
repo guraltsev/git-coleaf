@@ -2,3 +2,7 @@ __pycache__/
 /.venv/
 /.pytest_cache/
 /.ruff_cache/
+
+# agenttools style:begin (managed by agenttools style)
+/.agents/.state/style/
+# agenttools style:end
